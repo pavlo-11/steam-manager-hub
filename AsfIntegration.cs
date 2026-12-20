@@ -108,8 +108,6 @@ namespace SamModernScheduler1111
 
             internal AccountBindingRegistry Registry()
             {
-                if (Bindings.Count > 1)
-                    throw new InvalidDataException("SAM supports one bound Steam account at a time.");
                 var registry = new AccountBindingRegistry();
                 foreach (var binding in Bindings)
                 {
@@ -861,8 +859,8 @@ namespace SamModernScheduler1111
             using (OpenSession())
             {
                 var saved = Load();
-                if (saved.Bindings.Count != 1 || !saved.Bindings.TryGetValue(key, out string name))
-                    return "Разрешён только один ASF-бот, привязанный к аккаунту SAM. Проверьте единственную привязку.";
+                if (!saved.Bindings.TryGetValue(key, out string name))
+                    return "Для текущего аккаунта Steam не привязан бот ASF.";
                 if (!saved.Enabled)
                     return "Включите интеграцию ASF в настройках.";
                 if ((command == "start" || command == "resume") && AnyAsfProcessRunning() &&
@@ -881,6 +879,7 @@ namespace SamModernScheduler1111
                             return before.HttpStatusCode == 401 || before.HttpStatusCode == 403
                                 ? "ASF отклонил пароль IPC. Проверьте пароль в настройках SAM и в ASF.json; команда бота не отправлена."
                                 : "Дождитесь готовности IPC и регистрации бота. " + before.SafeError;
+                        TraceSetup("bot-registered steam=" + before.Snapshot.SteamConnection);
                         if (before.Snapshot.IsPreparingToFarm) return "ASF уже готовит фарм. Повторный запуск не требуется.";
                         var prompt = UpdateAuthPrompt(saved, name, before.Snapshot);
                         lock (inputSync)
@@ -967,7 +966,7 @@ namespace SamModernScheduler1111
                             return "Команда подтверждена.";
                         }
                     }
-                    if (command == "start" && result.Confirmation != ConfirmationStatus.Confirmed &&
+                    if (startFarm && result.Confirmation != ConfirmationStatus.Confirmed &&
                         string.IsNullOrEmpty(result.SafeError))
                     {
                         string error;
@@ -978,6 +977,7 @@ namespace SamModernScheduler1111
                         if (error == null) error = await ipc.GetRecentLoginErrorAsync(name, attemptStartedUtc, token).ConfigureAwait(false);
                         if (error != null)
                         {
+                            TraceSetup("login-result=" + error);
                             string message = "Во время запуска ASF записал ошибку входа Steam: " + error + ".";
                             if (error == "RateLimitExceeded")
                             {
@@ -1041,6 +1041,9 @@ namespace SamModernScheduler1111
             Func<Func<CancellationToken, Task>, CancellationToken, Task> operation, bool leaveAsfStopped, CancellationToken token, bool allowStopAsf = true) =>
             WithCoordinatorAsync(settings, coordinator => coordinator.RunSamAuthorizedAsync(key, operation, leaveAsfStopped, token, allowStopAsf), token);
 
+        internal Action<string> SetupDiagnostic { get; set; }
+        private void TraceSetup(string stage) => SetupDiagnostic?.Invoke(stage);
+
         internal async Task<string> CreateBotAsync(Settings settings, string accountKey, string botName,
             string steamLogin, string steamPassword, CancellationToken token)
         {
@@ -1050,8 +1053,6 @@ namespace SamModernScheduler1111
             if (string.IsNullOrWhiteSpace(steamLogin) || string.IsNullOrEmpty(steamPassword))
                 return "Укажите логин и пароль Steam в форме создания бота.";
             if (!settings.Enabled) return "Сначала включите ASF IPC и сохраните настройки.";
-            if (settings.Bindings.Keys.Any(boundAccount => !string.Equals(boundAccount, accountKey, StringComparison.Ordinal)))
-                return "Поддерживается один привязанный Steam-аккаунт. Сначала удалите старую привязку.";
 
             var launch = ResolveLaunchPaths(settings.ExecutablePath);
             string exe = launch.Executable;
@@ -1086,7 +1087,7 @@ namespace SamModernScheduler1111
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
                 catch (Exception ex) { logError?.Invoke("AsfEncrypt", ex); return "ASF не смог зашифровать пароль. Конфигурация бота не создана."; }
-                if (string.IsNullOrEmpty(encrypted)) return "ASF вернул пустой зашифрованный пароль. Конфигурация не создана.";
+                if (string.IsNullOrWhiteSpace(encrypted) || encrypted == steamPassword) return "ASF вернул пустой зашифрованный пароль. Конфигурация не создана.";
 
                 Dictionary<string, object> config;
                 if (updateExistingConfig)
@@ -1101,6 +1102,7 @@ namespace SamModernScheduler1111
                 config["SteamLogin"] = steamLogin.Trim();
                 config["SteamPassword"] = encrypted;
                 config["PasswordFormat"] = 2;
+                TraceSetup("encrypted");
                 string tempPath = configPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
                 try
                 {
@@ -1113,6 +1115,12 @@ namespace SamModernScheduler1111
                     catch (IOException) when (!updateExistingConfig && File.Exists(configPath))
                     { return "Файл конфигурации с таким именем уже существует; он не изменён."; }
 
+                    var written = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(File.ReadAllText(configPath));
+                    if (written == null || !written.TryGetValue("SteamLogin", out var login) || !Equals(login, steamLogin.Trim()) ||
+                        !written.TryGetValue("SteamPassword", out var secret) || !Equals(secret, encrypted) ||
+                        !written.TryGetValue("PasswordFormat", out var format) || !Equals(format, 2))
+                        return "Не удалось подтвердить запись данных входа ASF.";
+                    TraceSetup("config-verified");
                     var next = Load();
                     next.Enabled = true;
                     next.Bindings[accountKey] = botName;
@@ -1134,6 +1142,15 @@ namespace SamModernScheduler1111
                         if (stop != "ASF подтвердил штатное завершение.")
                             return savedMessage + " Перезапустите ASF, чтобы загрузить конфигурацию. " + stop;
                         StartAsfProcess(next.ExecutablePath);
+                        lock (inputSync)
+                        {
+                            inputScope = null;
+                            authAttempt = default;
+                            startUnresolved = false;
+                            pendingInput = 0;
+                            inputAccepted = false;
+                        }
+                        TraceSetup("restart-requested");
                     }
                     finally { processCommand.Release(); }
                     return savedMessage + " ASF загружает конфигурацию. Когда бот станет доступен, нажмите «Запустить бота».";

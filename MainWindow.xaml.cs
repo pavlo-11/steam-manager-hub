@@ -429,6 +429,7 @@ namespace SamModernScheduler1111
         public MainWindow()
         {
             InitializeComponent();
+            _asfIntegration.SetupDiagnostic = stage => App.LogSteamDiagnostic(0, "asf-setup " + stage);
 
             _settingsPath = Path.Combine(App.AppLocalDir, "settings.json");
             Directory.CreateDirectory(App.AppLocalDir);
@@ -445,7 +446,7 @@ namespace SamModernScheduler1111
             {
                 try
                 {
-                    var plan = _json.Deserialize<PlanFileModel>(File.ReadAllText(_workerPlanPath, Encoding.UTF8));
+                    var plan = ReadPlan(_workerPlanPath);
                     if (plan != null) _activeAppId = plan.AppId;
                 }
                 catch (Exception ex) { App.LogError("Read worker plan", ex); }
@@ -563,6 +564,7 @@ private void LogBulkActivity(string category, string message)
         {
             if (_gameTimeWorkerMode)
             {
+                if (!GameTimeEnabled) { Application.Current.Shutdown(1); return; }
                 await RunGameTimeWorkerModeAsync();
                 _allowClose = true;
                 Close();
@@ -1013,7 +1015,9 @@ private void LogBulkActivity(string category, string message)
             await _webView.EnsureCoreWebView2Async(env);
 
             var core = _webView.CoreWebView2;
-            core.Settings.AreDevToolsEnabled = true;
+            core.Settings.AreDevToolsEnabled = false;
+            core.NavigationStarting += (sender, args) => args.Cancel = args.Uri != WebUiAddress;
+            core.NewWindowRequested += (sender, args) => args.Handled = true;
             core.Settings.AreDefaultContextMenusEnabled = true;
             core.WebMessageReceived += OnWebMessageReceived;
 
@@ -1024,7 +1028,7 @@ private void LogBulkActivity(string category, string message)
             core.SetVirtualHostNameToFolderMapping(
                 "app.local",
                 webUiDir,
-                CoreWebView2HostResourceAccessKind.Allow);
+                CoreWebView2HostResourceAccessKind.Deny);
 
             var startupTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
             bool startupFailureShown = false;
@@ -1050,7 +1054,7 @@ private void LogBulkActivity(string category, string message)
                 if (!e.IsSuccess) showStartupError(e.WebErrorStatus.ToString());
             };
             startupTimer.Start();
-            core.Navigate("https://app.local/index.html");
+            core.Navigate(WebUiAddress);
         }
 
         private void PostJson(object payload)
@@ -1379,14 +1383,19 @@ private void LogBulkActivity(string category, string message)
             });
         }
 
+        private const string WebUiAddress = "https://app.local/index.html";
+        private static readonly bool GameTimeEnabled = false;
+
         private async void OnWebMessageReceived(object sender, CoreWebView2WebMessageReceivedEventArgs e)
         {
             try
             {
+                if (e.Source != WebUiAddress) return;
                 var msg = _json.Deserialize<Dictionary<string, object>>(e.WebMessageAsJson);
                 if (msg == null) return;
 
                 string cmd = GetString(msg, "command");
+                if (!GameTimeEnabled && cmd.StartsWith("gameTime", StringComparison.Ordinal)) return;
                 if (!HasCurrentAccountData && IsAccountDataCommand(cmd))
                 {
                     SendToast("warn", "Не удалось подтвердить текущий аккаунт Steam. Данные не изменены.");
@@ -1445,7 +1454,7 @@ private void LogBulkActivity(string category, string message)
                                 {
                                     if (await RunGameOperationAsync(() =>
                                     {
-                                        ApplyPlanFromFile(_workerPlanPath, showToast: false);
+                                        if (!ApplyPlanFromFile(_workerPlanPath, showToast: false)) return Task.FromResult(false);
                                         return HandleRunSchedulerAsync();
                                     })) exitCode = 0;
                                 }
@@ -1474,9 +1483,6 @@ private void LogBulkActivity(string category, string message)
                             SendToast("warn", "Для синхронизации библиотеки запустите клиент Steam.");
                         else
                         {
-                            InitializeSteamLibrarySession();
-                            RefreshSteamAccountStatus();
-                            SendState();
                             await SyncLibraryAsync();
                         }
                         break;
@@ -2084,7 +2090,7 @@ private void LogBulkActivity(string category, string message)
                 }
             }
 
-            SaveSettings();
+            if (!SaveSettings()) return;
             SendState();
             if (maskSpoilersChanged && _allItems.Count > 0)
                 SendAchievements();
@@ -2141,24 +2147,41 @@ private void LogBulkActivity(string category, string message)
             ApplyPlanFromFile(dlg.FileName, showToast: true);
         }
 
-        private void ApplyPlanFromFile(string filePath, bool showToast)
+        private PlanFileModel ReadPlan(string path, uint expectedAppId = 0)
+        {
+            using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            using (var reader = new StreamReader(stream, Encoding.UTF8, true))
+            {
+                if (stream.Length > 4 * 1024 * 1024)
+                    throw new InvalidDataException(AsfPageText("План превышает 4 МБ.", "Plan exceeds 4 MB."));
+                PlanFileModel plan;
+                try { plan = _json.Deserialize<PlanFileModel>(reader.ReadToEnd()); }
+                catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException || ex is FormatException || ex is OverflowException)
+                {
+                    throw new InvalidDataException(AsfPageText("Повреждённый JSON.", "Invalid JSON."));
+                }
+                if (plan == null || plan.AppId == 0 || plan.Items == null || plan.Items.Count == 0 ||
+                    plan.Items.Any(x => x == null || string.IsNullOrWhiteSpace(x.Id) || x.DelaySeconds < 0) ||
+                    plan.Items.Select(x => x.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count() != plan.Items.Count)
+                    throw new InvalidDataException(AsfPageText("Пустой или некорректный план.", "Empty or invalid plan."));
+                if (expectedAppId != 0 && plan.AppId != expectedAppId)
+                    throw new InvalidDataException(AsfPageText("План другой игры. AppID ", "Plan belongs to another game. AppID ") + plan.AppId);
+                return plan;
+            }
+        }
+
+        private bool ApplyPlanFromFile(string filePath, bool showToast)
         {
             PlanFileModel model = null;
             try
             {
-                model = _json.Deserialize<PlanFileModel>(File.ReadAllText(filePath, Encoding.UTF8));
+                model = ReadPlan(filePath, _activeAppId);
             }
             catch (Exception ex)
             {
                 App.LogError("ApplyPlanFromFile", ex);
-                if (showToast) SendToast("error", "Не удалось прочитать файл плана: " + ex.Message);
-                return;
-            }
-
-            if (model == null || model.Items == null)
-            {
-                if (showToast) SendToast("error", "Не удалось прочитать файл плана.");
-                return;
+                if (showToast) SendToast("error", Path.GetFileName(filePath) + " — " + ex.Message);
+                return false;
             }
 
             int applied = 0;
@@ -2185,6 +2208,7 @@ private void LogBulkActivity(string category, string message)
             SendAchievements();
             SendTimeline();
             if (showToast) SendToast("success", "Загружено достижений: " + applied);
+            return applied > 0;
         }
 
         private async Task<bool> HandleRunSchedulerAsync()
@@ -2252,9 +2276,9 @@ private void LogBulkActivity(string category, string message)
                     await EnsureGameWriteAsync();
                     token.ThrowIfCancellationRequested();
                     bool setOk = _steamClient.SteamUserStats.SetAchievement(a.Id, true);
-                    bool storeOk = _steamClient.SteamUserStats.StoreStats();
+                    bool storeOk = setOk && _steamClient.SteamUserStats.StoreStats();
                     if (!setOk) _lastSchedulerSetFailures++;
-                    if (!storeOk) _lastSchedulerStoreFailures++;
+                    if (setOk && !storeOk) _lastSchedulerStoreFailures++;
                     _steamClient.RunCallbacks(false);
 
                     if (setOk && storeOk)
@@ -2280,6 +2304,7 @@ private void LogBulkActivity(string category, string message)
                 }
 
                 int succeeded = queue.Count(x => x.IsAlreadyUnlocked);
+                if (succeeded > 0) UpdateLibraryAchievementSnapshot(_activeAppId);
                 int errors = _lastSchedulerSetFailures + _lastSchedulerStoreFailures;
                 _statusText = errors == 0 ? "Очередь выполнена." : "Очередь завершена с ошибками.";
                 SendToast(errors == 0 ? "success" : "warn",
@@ -2373,11 +2398,27 @@ private void LogBulkActivity(string category, string message)
                 SendToast("error", "Steam не сохранил закрытие достижений. Проверьте подключение и повторите позже.");
                 return false;
             }
-            SendToast("success", "Закрыто достижений: " + changed.Count + " из " + selected.Count);
+            UpdateLibraryAchievementSnapshot(_activeAppId);
+            SendToast(changed.Count == selected.Count ? "success" : "warn", "Закрыто достижений: " + changed.Count + " из " + selected.Count);
             return true;
         }
 
         private Task<bool> HandleResetAllStats() => RunVerifiedWriteAsync(ResetAllStats);
+
+        private bool ClearConfirmedAchievements()
+        {
+            if (!CanWriteSteamStats() || _allItems.Any(a => !a.HasConfirmedState)) return false;
+            var unlocked = _allItems.Where(a => a.IsAlreadyUnlocked).ToList();
+            if (unlocked.Count == 0) return true;
+            foreach (var item in unlocked)
+                if (!_steamClient.SteamUserStats.SetAchievement(item.Id, false))
+                {
+                    RefreshUnlockedStatesFromSteam();
+                    SendAchievements();
+                    return false;
+                }
+            return _steamClient.SteamUserStats.StoreStats();
+        }
 
         private void ResetAllStats()
         {
@@ -2392,9 +2433,9 @@ private void LogBulkActivity(string category, string message)
                 SendToast("error", "Не удалось создать обязательную резервную копию. Сброс отменён.");
                 return;
             }
-            if (!_steamClient.SteamUserStats.ResetAllStats(true) || !_steamClient.SteamUserStats.StoreStats())
+            if (!ClearConfirmedAchievements())
             {
-                SendToast("error", "Steam отклонил сброс статистики.");
+                SendToast("error", "Steam отклонил сброс достижений.");
                 return;
             }
             _steamClient.RunCallbacks(false);
@@ -2413,7 +2454,8 @@ private void LogBulkActivity(string category, string message)
             SendAchievements();
             SendTimeline();
             SendState();
-            SendToast("success", "Бэкап сохранён, статистика сброшена.");
+            UpdateLibraryAchievementSnapshot(_activeAppId);
+            SendToast("success", AsfPageText("Достижения сброшены. План восстановления сохранён.", "Achievements cleared. Recovery plan saved."));
         }
 
         private bool CreateBackupBeforeReset()
@@ -2428,6 +2470,7 @@ private void LogBulkActivity(string category, string message)
 
         private bool CreateAchievementBackup(uint appId, string gameName, IEnumerable<AchievementItem> achievements)
         {
+            if (achievements.Any(item => !item.HasConfirmedState)) return false;
             try
             {
                 Directory.CreateDirectory(_backupDir);
@@ -2864,7 +2907,11 @@ private void LogBulkActivity(string category, string message)
             game.AchievementsUnlocked = result.AchievementsUnlocked;
             game.AchievementStatsReliable = true;
             game.AchievementStatsUpdatedAt = result.FinishedAt ?? DateTime.UtcNow;
-            SaveLibraryCache();
+            var snapshot = TryReadJson<List<LibraryGameEntry>>(_libraryCachePath)?.FirstOrDefault(x => x.AppId == result.AppId);
+            if (snapshot != null && snapshot.AchievementsUnlocked == result.AchievementsUnlocked)
+                game.AchievementStates = snapshot.AchievementStates;
+            else game.AchievementStates = new Dictionary<string, bool>();
+            SaveLibraryCache(result.AppId);
         }
 
         private static string QuoteProcessArgument(string value)
@@ -2895,10 +2942,10 @@ private void LogBulkActivity(string category, string message)
                 bool executed = opened && await RunGameOperationAsync(async () =>
                 {
                     await EnsureGameWriteAsync();
-                    if (_schemaMissing || _allItems.Count == 0)
+                    if (_schemaMissing || _allItems.Count == 0 || _allItems.Any(a => !a.HasConfirmedState))
                     {
                         result.Status = "statsUnavailable";
-                        result.Reason = "Не удалось получить схему достижений для этой игры.";
+                        result.Reason = "Не удалось подтвердить все достижения игры.";
                     }
                     else if (!CreateAchievementBackup(_activeAppId, _activeGameName, _allItems))
                     {
@@ -2907,7 +2954,7 @@ private void LogBulkActivity(string category, string message)
                     }
                     else if (_bulkWorkerOperation == "unlock")
                     {
-                        var locked = _allItems.Where(x => !x.IsAlreadyUnlocked).ToList();
+                        var locked = _allItems.Where(x => x.HasConfirmedState && !x.IsAlreadyUnlocked).ToList();
                         if (locked.Count == 0)
                         {
                             result.Status = "done";
@@ -2941,15 +2988,10 @@ private void LogBulkActivity(string category, string message)
                             }
                         }
                     }
-                    else if (!_steamClient.SteamUserStats.ResetAllStats(true))
-                    {
-                        result.Status = "error";
-                        result.Reason = "Steamworks отклонил сброс статистики.";
-                    }
-                    else if (!_steamClient.SteamUserStats.StoreStats())
+                    else if (!ClearConfirmedAchievements())
                     {
                         result.Status = "saveFailed";
-                        result.Reason = "Steamworks не принял сохранение сброшенной статистики.";
+                        result.Reason = "Steamworks не принял сброс достижений.";
                     }
                     else
                     {
@@ -3023,16 +3065,15 @@ private void LogBulkActivity(string category, string message)
             var dlg = new OpenFileDialog { Filter = "JSON Plan (*.json)|*.json", Multiselect = true };
             if (dlg.ShowDialog(this) != true) return;
 
-            int failedCount = 0;
+            var failures = new List<string>();
             foreach (var file in dlg.FileNames)
             {
                 try
                 {
-                    var model = _json.Deserialize<PlanFileModel>(File.ReadAllText(file, Encoding.UTF8));
-                    if (model == null) continue;
+                    var model = ReadPlan(file);
                     int count = model.Items != null ? model.Items.Count(x => x != null) : 0;
                     int plannedDelay = model.Items != null ? model.Items.Where(x => x != null).Sum(x => Math.Max(0, x.DelaySeconds)) : 0;
-                    int estimate = count * 30 + plannedDelay + 60;
+                    int estimate = checked(count * 30 + plannedDelay + 60);
                     _chain.Add(new ChainItemModel
                     {
                         FilePath = file,
@@ -3046,15 +3087,15 @@ private void LogBulkActivity(string category, string message)
                 }
                 catch (Exception ex)
                 {
-                    failedCount++;
-                    App.LogError("HandleAddChainPlans " + Path.GetFileName(file), ex);
+                    failures.Add(Path.GetFileName(file) + " — " + ex.Message);
+                    App.LogError("HandleAddChainPlans", ex);
                 }
             }
 
             SendChain();
             SendState();
-            if (failedCount > 0)
-                SendToast("warn", "Не удалось загрузить планов: " + failedCount);
+            if (failures.Count > 0)
+                MessageBox.Show(this, string.Join(Environment.NewLine, failures), AsfPageText("Ошибки импорта", "Import errors"));
         }
 
         private void HandleMoveChainItem(int index, int dir)
@@ -3095,11 +3136,17 @@ private void LogBulkActivity(string category, string message)
                 _history.AddRange(history.Where(x => x != null).Take(100));
         }
 
-        private void SaveSchedulerData()
+        private bool SaveSchedulerData()
         {
-            if (!HasCurrentAccountData) return;
-            TryWriteJson(_schedulePath, _schedules);
-            TryWriteJson(_historyPath, _history.Take(100).ToList());
+            if (!HasCurrentAccountData) return false;
+            if (!TryWriteJson(_schedulePath, _schedules))
+            {
+                SendToast("error", AsfPageText("Не удалось сохранить расписание.", "Could not save schedule."));
+                return false;
+            }
+            if (!TryWriteJson(_historyPath, _history.Take(100).ToList()))
+                SendToast("warn", AsfPageText("История не сохранена.", "History could not be saved."));
+            return true;
         }
 
         private void HandleSaveSchedule(string name, string mode)
@@ -3131,8 +3178,9 @@ private void LogBulkActivity(string category, string message)
             };
 
             _schedules.Insert(0, schedule);
+            if (!SaveSchedulerData()) { _schedules.Remove(schedule); return; }
             _activeScheduleName = schedule.Name;
-            SaveSchedulerData();            SendChain();
+            SendChain();
             SendToast("success", "Расписание сохранено: " + name);
         }
 
@@ -3168,8 +3216,9 @@ private void LogBulkActivity(string category, string message)
             if (_chainRunning) return;
             var schedule = _schedules.FirstOrDefault(x => x.Id == id);
             if (schedule == null) return;
-            _schedules.Remove(schedule);
-            SaveSchedulerData();
+            int index = _schedules.IndexOf(schedule);
+            _schedules.RemoveAt(index);
+            if (!SaveSchedulerData()) { _schedules.Insert(index, schedule); return; }
             SendChain();
             SendToast("info", "Расписание удалено: " + schedule.Name);
         }
@@ -3634,6 +3683,7 @@ private void LogBulkActivity(string category, string message)
         private void ActivateAccountData(ulong account)
         {
             if (_dataAccount == account) return;
+            _libraryPartial = false;
             _dataAccount = account;
             _library.Clear();
             _chain.Clear();
@@ -3868,10 +3918,12 @@ private void LogBulkActivity(string category, string message)
             else RefreshSteamAccountStatus();
         }
 
+        private bool _libraryPartial;
+
         private void TryInitialLibrarySync()
         {
             if (!_isHubWindow || !_webReady || _isClosing || !HasCurrentAccountData || AccountWorkInProgress ||
-                _syncGate.CurrentCount == 0 || _library.Any(g => g.IsOwned)) return;
+                _syncGate.CurrentCount == 0 || (!_libraryPartial && _library.Any(g => g.IsOwned))) return;
             if (_initialLibraryAccount != _dataAccount)
             {
                 _initialLibraryAccount = _dataAccount;
@@ -3991,6 +4043,10 @@ private void LogBulkActivity(string category, string message)
             foreach (var a in _allItems)
             {
                 bool achieved = false;
+                a.HasConfirmedState = false;
+                a.IsAlreadyUnlocked = false;
+                a.StatusKind = "unknown";
+                a.StatusText = "Состояние недоступно";
                 if (_steamClient.SteamUserStats.GetAchievement(a.Id, out achieved))
                 {
                     a.HasConfirmedState = true;
@@ -4164,6 +4220,7 @@ private void LogBulkActivity(string category, string message)
 
         private void SendGameTimeState()
         {
+            if (!GameTimeEnabled) return;
             if (!_isHubWindow || !_webReady) return;
             string account = _steamId.ToString(CultureInfo.InvariantCulture);
             var games = (HasCurrentAccountData ? _library : new List<LibraryGameEntry>())
@@ -4615,13 +4672,6 @@ private void LogBulkActivity(string category, string message)
                         return;
                     }
                     var next = _asfIntegration.Load();
-                    if (next.Bindings.Keys.Any(boundAccount => !string.Equals(boundAccount, key, StringComparison.Ordinal)))
-                    {
-                        PostJson(new { type = "asfPage", requestId, data = new { error = AsfPageText(
-                            "SAM поддерживает один привязанный Steam-аккаунт. Снимите старую привязку в расширенных настройках ASF.",
-                            "SAM currently supports one bound Steam account. Remove the older binding in advanced ASF settings.") } });
-                        return;
-                    }
                     next.Enabled = GetBool(message, "enabled");
                     next.Address = GetString(message, "address").Trim();
                     next.ExecutablePath = AsfIntegration.ResolveExecutablePath(GetString(message, "executablePath"));
@@ -5431,8 +5481,7 @@ private void LogBulkActivity(string category, string message)
                     string exactDir = Path.Combine(userdataDir, acc32.ToString(CultureInfo.InvariantCulture));
                     if (Directory.Exists(exactDir)) userDirs.Add(exactDir);
                 }
-                if (userDirs.Count == 0)
-                    userDirs.AddRange(Directory.GetDirectories(userdataDir));
+                if (userDirs.Count == 0) return ids.ToList();
 
                 foreach (string udir in userDirs)
                 {
@@ -5533,15 +5582,18 @@ private void LogBulkActivity(string category, string message)
 
         private async Task SyncLibraryAsync()
         {
+            if (_syncGate.CurrentCount == 0) return;
             EnsureLibrarySession();
             if (!HasCurrentAccountData || _steamClient?.SteamApps008 == null)
             {
+                App.LogSteamDiagnostic(0, "library-unavailable account=" + HasCurrentAccountData + " apps=" + (_steamClient?.SteamApps008 != null));
                 SendToast("warn", "Не удалось определить текущий аккаунт Steam.");
                 return;
             }
             if (!await _syncGate.WaitAsync(0)) return;
             var requestCts = new CancellationTokenSource(TimeSpan.FromMinutes(2));
             _librarySyncCts = requestCts;
+            PostJson(new { type = "libraryBusy", busy = true });
             ulong account = _dataAccount;
             Client steamClient = _steamClient;
             try
@@ -5551,26 +5603,30 @@ private void LogBulkActivity(string category, string message)
 
                 var byAppId = new Dictionary<uint, LibraryGameEntry>();
                 foreach (var g in TryReadJson<List<LibraryGameEntry>>(_libraryCachePath) ?? _library)
+                {
+                    if (g == null || g.AppId == 0) continue;
                     byAppId[g.AppId] = g;
+                }
                 requestCts.Token.ThrowIfCancellationRequested();
 
                 var localConfigGames = new Dictionary<uint, LibraryGameEntry>();
-                var candidateIds = new HashSet<uint>(ScanLocalConfigAppIds(localConfigGames));
+                var candidateIds = new HashSet<uint>(await Task.Run(() => ScanLocalConfigAppIds(localConfigGames), requestCts.Token));
+                requestCts.Token.ThrowIfCancellationRequested();
+                candidateIds.UnionWith(byAppId.Keys);
+                App.LogSteamDiagnostic(0, "library-start local=" + candidateIds.Count);
                 bool catalogLoaded = false;
 
                 try
                 {
                     using (var response = await _http.GetAsync("https://gib.me/sam/games.xml", HttpCompletionOption.ResponseContentRead, requestCts.Token))
                     {
-                    response.EnsureSuccessStatusCode();
-                    string xml = await response.Content.ReadAsStringAsync();
-                    XDocument doc = XDocument.Parse(xml);
-                    foreach (var el in doc.XPathSelectElements("/games/game"))
-                    {
-                        if (uint.TryParse(el.Value?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out uint id) && id > 0)
-                            candidateIds.Add(id);
-                    }
-                        catalogLoaded = true;
+                        response.EnsureSuccessStatusCode();
+                        string xml = await response.Content.ReadAsStringAsync();
+                        var ids = await Task.Run(() => XDocument.Parse(xml).XPathSelectElements("/games/game")
+                            .Select(el => uint.TryParse(el.Value.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out uint id) ? id : 0)
+                            .Where(id => id > 0).ToArray(), requestCts.Token);
+                        candidateIds.UnionWith(ids);
+                        catalogLoaded = ids.Length > 0;
                     }
                 }
                 catch (OperationCanceledException) when (requestCts.IsCancellationRequested) { throw; }
@@ -5581,7 +5637,7 @@ private void LogBulkActivity(string category, string message)
                 catch (Exception ex)
                 {
                     App.LogError("SyncLibraryAsync games.xml", ex);
-                App.LogSteamDiagnostic(0, "library-catalog-unavailable error=" + ex.GetType().Name);
+                    App.LogSteamDiagnostic(0, "library-catalog-unavailable error=" + ex.GetType().Name);
                 }
 
                 if (_activeAppId == 0)
@@ -5591,11 +5647,15 @@ private void LogBulkActivity(string category, string message)
                         if (steamClient?.SteamApps008 != null && candidateIds.Count > 0)
                         {
                             int checkedCount = 0;
+                            var progressClock = Stopwatch.StartNew();
+                            var slice = Stopwatch.StartNew();
                             foreach (uint id in candidateIds.OrderBy(x => x))
                             {
                                 requestCts.Token.ThrowIfCancellationRequested();
                                 bool sub = false;
-                                try { sub = steamClient.SteamApps008.IsSubscribedApp(id); } catch { }
+                                if (_steamClient != steamClient || _steamId != account) throw new OperationCanceledException();
+                                sub = steamClient.SteamApps008.IsSubscribedApp(id);
+                                if (!sub) byAppId.Remove(id);
                                 if (sub)
                                 {
                                     string name = null;
@@ -5617,11 +5677,16 @@ private void LogBulkActivity(string category, string message)
                                 }
 
                                 checkedCount++;
-                                if (checkedCount % 150 == 0)
+                                if (progressClock.ElapsedMilliseconds >= 250)
                                 {
+                                    progressClock.Restart();
                                     _statusText = $"Проверка игр Steam: {checkedCount}/{candidateIds.Count}...";
                                     SendState();
-                                    await Task.Yield();
+                                }
+                                if (slice.ElapsedMilliseconds >= 25)
+                                {
+                                    await Dispatcher.Yield(DispatcherPriority.Background);
+                                    slice.Restart();
                                 }
                             }
                         }
@@ -5630,9 +5695,11 @@ private void LogBulkActivity(string category, string message)
                     catch (Exception ex)
                     {
                         App.LogError("SyncLibraryAsync IsSubscribedApp", ex);
+                        throw;
                     }
                 }
 
+                foreach (var entry in byAppId.Values) entry.IsInstalled = false;
                 string steamPath = GetSteamInstallPath();
                 if (!string.IsNullOrEmpty(steamPath))
                 {
@@ -5672,6 +5739,7 @@ private void LogBulkActivity(string category, string message)
                                 {
                                     if (!byAppId.TryGetValue(id, out var entry))
                                     {
+                                        if (!steamClient.SteamApps008.IsSubscribedApp(id)) continue;
                                         entry = new LibraryGameEntry { AppId = id };
                                         byAppId[id] = entry;
                                     }
@@ -5707,6 +5775,8 @@ private void LogBulkActivity(string category, string message)
 
                 _library.Clear();
                 _library.AddRange(byAppId.Values);
+                _libraryPartial = !catalogLoaded;
+                App.LogSteamDiagnostic(0, "library-finish catalog=" + catalogLoaded + " candidates=" + candidateIds.Count + " owned=" + _library.Count);
                 SaveLibraryCache();
 
                 _statusText = catalogLoaded
@@ -5721,6 +5791,7 @@ private void LogBulkActivity(string category, string message)
             }
             catch (OperationCanceledException)
             {
+                App.LogSteamDiagnostic(0, "library-cancelled accountChanged=" + (_steamId != account) + " contextChanged=" + (_steamClient != steamClient));
                 if (!_isClosing && IsSteamClientRunning())
                 {
                     _statusText = "Синхронизация отменена";
@@ -5741,6 +5812,7 @@ private void LogBulkActivity(string category, string message)
                 if (ReferenceEquals(_librarySyncCts, requestCts)) _librarySyncCts = null;
                 requestCts.Dispose();
                 _syncGate.Release();
+                PostJson(new { type = "libraryBusy", busy = false });
             }
         }
 
@@ -5774,7 +5846,14 @@ private void LogBulkActivity(string category, string message)
                 string directory = Path.GetDirectoryName(path);
                 if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
 
-                File.WriteAllText(path, _json.Serialize(value), Utf8NoBom);
+                string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                try
+                {
+                    File.WriteAllText(temporary, _json.Serialize(value), Utf8NoBom);
+                    if (File.Exists(path)) File.Replace(temporary, path, null);
+                    else File.Move(temporary, path);
+                }
+                finally { if (File.Exists(temporary)) File.Delete(temporary); }
                 return true;
             }
             catch (Exception ex)
@@ -5796,13 +5875,16 @@ private void LogBulkActivity(string category, string message)
                 _profileStats.ProfileInput = _settings.SteamProfileInput;
         }
 
-        private void SaveSettings()
+        private bool SaveSettings()
         {
-            TryWriteJson(_settingsPath, _settings);
+            if (TryWriteJson(_settingsPath, _settings)) return true;
+            if (!_isClosing) SendToast("error", AsfPageText("Настройки не сохранены.", "Settings could not be saved."));
+            return false;
         }
 
         private void LoadLibraryCache()
         {
+            _libraryPartial = File.Exists(_libraryCachePath + ".partial");
             var loaded = TryReadJson<List<LibraryGameEntry>>(_libraryCachePath);
             if (loaded != null)
             {
@@ -5811,9 +5893,61 @@ private void LogBulkActivity(string category, string message)
             }
         }
 
-        private void SaveLibraryCache()
+        private void SaveLibraryCache(uint changedAppId = 0)
         {
-            if (HasCurrentAccountData) TryWriteJson(_libraryCachePath, _library);
+            if (!HasCurrentAccountData) return;
+            using (var gate = new Mutex(false, @"Local\SamLibraryCache_" + _dataAccount))
+            {
+                try
+                {
+                    try { if (!gate.WaitOne(1500)) throw new TimeoutException(); }
+                    catch (AbandonedMutexException) { }
+                    try
+                    {
+                        var disk = TryReadJson<List<LibraryGameEntry>>(_libraryCachePath);
+                        if (disk == null && File.Exists(_libraryCachePath) && changedAppId != 0) return;
+                        var output = changedAppId == 0 ? _library : disk ?? new List<LibraryGameEntry>();
+                        if (changedAppId != 0)
+                        {
+                            var updated = _library.First(x => x.AppId == changedAppId);
+                            var target = output.FirstOrDefault(x => x.AppId == changedAppId);
+                            if (target == null) return;
+                            if (target.AchievementStatsUpdatedAt > updated.AchievementStatsUpdatedAt) return;
+                            CopyAchievementSnapshot(updated, target);
+                        }
+                        else if (disk != null)
+                        {
+                            var current = _library.ToDictionary(x => x.AppId);
+                            foreach (var prior in disk)
+                                if (prior != null && current.TryGetValue(prior.AppId, out var item) &&
+                                    prior.AchievementStatsUpdatedAt > (item.AchievementStatsUpdatedAt ?? DateTime.MinValue))
+                                    CopyAchievementSnapshot(prior, item);
+                        }
+                        if (!TryWriteJson(_libraryCachePath, output)) throw new IOException();
+                        if (changedAppId == 0)
+                        {
+                            string marker = _libraryCachePath + ".partial";
+                            if (_libraryPartial) File.WriteAllText(marker, "1");
+                            else if (File.Exists(marker)) File.Delete(marker);
+                        }
+                    }
+                    finally { gate.ReleaseMutex(); }
+                }
+                catch (Exception ex)
+                {
+                    App.LogError("SaveLibraryCache", ex);
+                    SendToast("warn", AsfPageText("Кэш библиотеки не сохранён.", "Library cache could not be saved."));
+                }
+            }
+        }
+
+        private static void CopyAchievementSnapshot(LibraryGameEntry source, LibraryGameEntry target)
+        {
+            target.AchievementStatsUpdatedAt = source.AchievementStatsUpdatedAt;
+            target.AchievementStatsReliable = source.AchievementStatsReliable;
+            target.AchievementsTotal = source.AchievementsTotal;
+            target.AchievementsUnlocked = source.AchievementsUnlocked;
+            target.AchievementStates = source.AchievementStates;
         }
 
         private void UpdateLibraryAchievementSnapshot(uint appId)
@@ -5827,7 +5961,7 @@ private void LogBulkActivity(string category, string message)
             game.AchievementStates = known.ToDictionary(item => item.Id, item => item.IsAlreadyUnlocked,
                 StringComparer.OrdinalIgnoreCase);
             game.AchievementStatsUpdatedAt = DateTime.UtcNow;
-            SaveLibraryCache();
+            SaveLibraryCache(appId);
             SendLibrary();
         }
 

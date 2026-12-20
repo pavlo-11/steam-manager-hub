@@ -36,9 +36,9 @@
       bulkSelectionCount: 'Выбрано игр: {count}',
       bulkSelectAll: 'Выбрать все',
       bulkClearSelection: 'Снять выбор',
-      bulkWarning: 'Массовые операции выполняются последовательно. Перед изменением каждой игры создаётся отдельный бэкап.',
+      bulkWarning: 'Массовые операции выполняются последовательно. Для каждой игры сохраняются ID открытых достижений без исходных дат.',
       bulkUnlock: 'Открыть все закрытые достижения',
-      bulkReset: 'Сбросить достижения и статистику выбранных игр',
+      bulkReset: 'Сбросить достижения выбранных игр',
       bulkProgressTitle: 'Ход массовой обработки',
       bulkSucceeded: 'успешно',
       bulkSkipped: 'пропущено',
@@ -169,7 +169,7 @@
       bulkWorkerRequestingStats: 'Ожидание статистики Steam…',
       bulkWorkerCreatingBackup: 'Создание резервной копии…',
       bulkWorkerUnlockingAchievements: 'Обработка достижений…',
-      bulkWorkerResettingAchievements: 'Сброс статистики…',
+      bulkWorkerResettingAchievements: 'Сброс достижений…',
       bulkWorkerPausedBetweenGames: 'Пауза между играми',
       bulkWorkerFinishingCurrentGame: 'Завершает текущую игру перед паузой…',
       bulkWorkerStoppingAfterCurrentGame: 'Остановится после текущей игры…',
@@ -313,7 +313,7 @@
       confirmLockTitle: 'Выборочное закрытие',
       confirmLockBody: 'Закрыть обратно выбранные достижения ({count} шт.)?',
       confirmResetTitle: 'Полный сброс прогресса',
-      confirmResetBody: 'Сбросить все достижения и статистику этой игры? Перед сбросом сохранится резервная копия.',
+      confirmResetBody: 'Сбросить достижения? План восстановления содержит только ID открытых достижений. Исходные даты не восстанавливаются.',
       selectUnlockedWarning: 'Отметьте открытые достижения.',
       chainGuideTitle: 'Как работает цепочка игр',
       chainStep1: 'Сохраните план JSON на странице достижений нужной игры.',
@@ -423,9 +423,9 @@
       bulkSelectionCount: 'Selected games: {count}',
       bulkSelectAll: 'Select all',
       bulkClearSelection: 'Clear selection',
-      bulkWarning: 'Bulk operations run sequentially. A separate backup is created before each game is changed.',
+      bulkWarning: 'Bulk operations run sequentially. Each recovery plan contains unlocked IDs without original dates.',
       bulkUnlock: 'Unlock all locked achievements',
-      bulkReset: 'Reset achievements and stats for selected games',
+      bulkReset: 'Reset achievements for selected games',
       bulkProgressTitle: 'Bulk processing progress',
       bulkSucceeded: 'succeeded',
       bulkSkipped: 'skipped',
@@ -556,7 +556,7 @@
       bulkWorkerRequestingStats: 'Waiting for Steam stats…',
       bulkWorkerCreatingBackup: 'Creating backup…',
       bulkWorkerUnlockingAchievements: 'Processing achievements…',
-      bulkWorkerResettingAchievements: 'Resetting stats…',
+      bulkWorkerResettingAchievements: 'Resetting achievements…',
       bulkWorkerPausedBetweenGames: 'Paused between games',
       bulkWorkerFinishingCurrentGame: 'Finishing current game before pausing…',
       bulkWorkerStoppingAfterCurrentGame: 'Will stop after the current game…',
@@ -700,7 +700,7 @@
       confirmLockTitle: 'Lock selected achievements',
       confirmLockBody: 'Lock the selected achievements again ({count})?',
       confirmResetTitle: 'Reset achievement progress',
-      confirmResetBody: 'Reset all achievements and stats for this game? A backup will be saved first.',
+      confirmResetBody: 'Clear achievements? The recovery plan saves unlocked IDs only. Original unlock dates cannot be restored.',
       selectUnlockedWarning: 'Select unlocked achievements first.',
       chainGuideTitle: 'How a multi-game chain works',
       chainStep1: 'Save a JSON plan from the achievements page for each game.',
@@ -850,7 +850,7 @@
     'Планировщик остановлен.': 'Scheduler stopped.',
     'Расписание не найдено.': 'Schedule not found.',
     'Нет подключения к игре.': 'Not connected to the game.',
-    'Steam отклонил сброс статистики.': 'Steam rejected the stats reset.',
+    'Steam отклонил сброс достижений.': 'Steam rejected the achievement reset.',
     'Бэкап сохранён, статистика сброшена.': 'Backup saved and stats reset.',
     'Добавьте задачи в список расписания.': 'Add tasks to the schedule first.',
     'Неудачных задач для повторения нет.': 'There are no failed tasks to retry.',
@@ -915,7 +915,7 @@
     'Steamworks отклонил запрос статистики.': 'Steamworks rejected the stats request.',
     'Steamworks отклонил сброс статистики.': 'Steamworks rejected the stats reset.',
     'Steamworks не принял сохранение изменений.': 'Steamworks did not accept the changes for saving.',
-    'Steamworks не принял сохранение сброшенной статистики.': 'Steamworks did not accept the reset stats for saving.',
+    'Steamworks не принял сброс достижений.': 'Steamworks rejected the achievement reset.',
     'Очередь остановлена после завершения текущей игры.': 'Queue stopped after the current game finished.',
     'Массовая обработка завершена. Итоговый отчёт готов.': 'Bulk processing completed. The final report is ready.',
     'Не удалось сохранить отчёт JSON.': 'Could not save the JSON report.',
@@ -1000,7 +1000,6 @@
     "Нужно подтвердить закрытие окон с игровой сессией SAM.": "Confirm that SAM may close the windows holding a game session.",
     "Steam всё ещё отслеживает окно SAM. Закрытие окна не подтверждено, запуск ASF не отправлен.": "Steam still tracks a SAM window. Window closure is unconfirmed and ASF start was not sent.",
     "Сначала включите ASF IPC и сохраните настройки.": "Enable ASF IPC and save settings first.",
-    "Поддерживается один привязанный Steam-аккаунт. Сначала удалите старую привязку.": "One Steam account can be bound. Remove the old binding first.",
     "Не найден ASF рядом с SAM. Проверьте комплект ASF.": "Bundled ASF could not be found. Check the ASF installation.",
     "Файл конфигурации с таким именем уже существует; он не изменён.": "A configuration with that name already exists and was preserved.",
     "Это имя бота уже привязано к другому Steam-аккаунту.": "This bot name is already bound to another Steam account.",
@@ -1019,7 +1018,8 @@
     "ASF не подтвердил штатное завершение.": "ASF did not confirm graceful shutdown.",
     "ASF подтвердил команду; завершение процесса ещё не подтверждено.": "ASF accepted the command. Process exit is still unconfirmed.",
     "Уже работает ASF из другого каталога. Завершите его перед входом из этой сборки.": "ASF is running from a different folder. Close it before signing in from this build.",
-    "Разрешён только один ASF-бот, привязанный к аккаунту SAM. Проверьте единственную привязку.": "Verify the single ASF bot binding for this SAM account.",
+    "Для текущего аккаунта Steam не привязан бот ASF.": "No ASF bot is bound to this Steam account.",
+    "Не удалось подтвердить запись данных входа ASF.": "Could not verify the saved ASF credentials.",
     "Предыдущий вход не подтверждён. Проверьте статус или остановите бота перед новой попыткой.": "The previous sign-in is unconfirmed. Check the status or stop the bot before retrying.",
     "Предыдущее переключение Steam не завершено. Проверьте состояние бота и выполните восстановление в настройках ASF.": "The previous Steam switch is incomplete. Check the bot status and use recovery in ASF settings.",
     "Steam ограничил частоту входа. Время снятия ограничения неизвестно. Бот остановлен.": "Steam rate-limited sign-ins. The end time is unknown. The bot has stopped.",
@@ -1189,6 +1189,7 @@
     if (p === 'asf' && state.shell.isGameMode) return;
     if (p === 'gametime' && state.shell.isGameMode) return;
     closeLibraryMenu();
+    if (state.page === 'asf' && p !== 'asf') clearAsfSecrets();
     state.page = p;
     document.querySelectorAll('.nav-btn[data-page]').forEach(b => b.classList.toggle('active', b.dataset.page === p));
     document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === `view-${p}`));
@@ -2042,7 +2043,7 @@
     const account = libraryFavoriteAccount;
     const count = state.library.filter(g => g.isBulkSelected).length;
     if (!count) { toast('warn', currentDict().bulkNoGames); return; }
-    if (await confirmModal(d => [d.bulkConfirmResetTitle, d.bulkConfirmCount.replace('{count}', count) + '\n\n' + d.bulkDisclaimer], true, true)
+    if (await confirmModal(d => [d.bulkConfirmResetTitle, d.bulkConfirmCount.replace('{count}', count) + '\n\n' + d.bulkWarning + '\n\n' + d.bulkDisclaimer], true, true)
       && account && account === libraryFavoriteAccount)
       send('startBulkQueue', { operation: 'reset', confirmed: true });
   };
@@ -2073,9 +2074,31 @@
   let asfStatusText = '';
   let asfPendingCommand = '';
   let asfQueuedBotCreation = null;
+  let credentialTimeout;
+  function clearAsfSecrets() {
+    clearTimeout(credentialTimeout);
+    asfQueuedBotCreation = null;
+    $('asf-steam-password').value = '';
+    $('asf-input-value').value = '';
+    $('asf-password').value = '';
+    $('asf-same-account').checked = false;
+  }
+  function expireCredentials() {
+    clearTimeout(credentialTimeout);
+    credentialTimeout = setTimeout(() => {
+      clearAsfSecrets();
+      updateAsfButtons();
+    }, 120000);
+  }
+  for (const id of ['asf-steam-password', 'asf-input-value', 'asf-password'])
+    $(id).addEventListener('input', expireCredentials);
   let asfLiveSnapshot = null;
   function showAsfStatus(text, tone = 'normal') {
-    asfStatusText = text;
+    asfStatusText = /InvalidPassword/.test(text || '')
+      ? text + (document.documentElement.lang === 'en'
+        ? '\nCheck your Steam account name and password in ASF settings.'
+        : '\nПроверьте имя для входа в Steam и пароль в настройках ASF. Используйте логин, а не ник профиля.')
+      : text;
     $('asf-status').dataset.tone = tone;
     renderAsfStatus();
     renderFarmToolbar();
@@ -2226,6 +2249,7 @@
     const changedAccount = asfAccount !== key;
     const changedBinding = asfBoundBot !== bot;
     if (changedAccount || changedBinding) {
+      clearAsfSecrets();
       asfPrompt = null;
       $('asf-edit-credentials').setAttribute('aria-expanded', 'false');
     }
@@ -2266,7 +2290,8 @@
     const open = edit.getAttribute('aria-expanded') !== 'true';
     edit.setAttribute('aria-expanded', String(open));
     if (!open) {
-      $('asf-steam-password').value = '';
+      clearAsfSecrets();
+      updateAsfButtons();
       $('asf-same-account').checked = false;
     }
     renderAsfCredentialForm();
@@ -2666,6 +2691,7 @@
   function showFarmSettings(open) {
     const panel = $('asf-settings-panel');
     const gear = $('asf-settings-toggle');
+    if (!open) { clearAsfSecrets(); updateAsfButtons(); }
     panel.hidden = !open;
     gear.setAttribute('aria-expanded', String(open));
     if (open) $('farm-settings-title').focus();
@@ -2695,19 +2721,21 @@
     const account = asfAccount;
     const boundBot = asfBoundBot;
     if (await confirmModal(d => ['ASF', boundBot ? d.asfUpdateConfirm : d.asfCreateConfirm])) {
-      if (asfBusy || asfDirty || asfAccount !== account || asfBoundBot !== boundBot) return;
+      if (asfBusy || asfDirty || asfAccount !== account || asfBoundBot !== boundBot || !$('asf-same-account').checked || !$('asf-steam-password').value) return;
       const password = $('asf-steam-password').value;
       const request = { account: asfAccount, bot: $('asf-bot').value,
         steamLogin: $('asf-steam-login').value.trim(), steamPassword: password, confirmedAccount: true };
       const progress = asfLiveSnapshot?.launchProgress;
       if (progress?.IsPending && !progress.IpcReady) {
         asfQueuedBotCreation = request;
+        expireCredentials();
         updateAsfButtons();
         showAsfStatus(currentDict().asfQueuedCreate, 'pending');
         return;
       }
       requestAsf('asfCreateBot', request);
-    }
+      clearAsfSecrets();
+    } else clearAsfSecrets();
   };
   function renderAsfPrompt() {
     const prompt = asfPrompt || {};
@@ -3022,6 +3050,7 @@
             const queued = asfQueuedBotCreation;
             asfQueuedBotCreation = null;
             requestAsf('asfCreateBot', queued);
+            clearAsfSecrets();
           } else if (asfQueuedBotCreation && asfQueuedBotCreation.account === d.key &&
               d.launchProgress && !d.launchProgress.IsPending && !d.launchProgress.IpcReady) {
             asfQueuedBotCreation = null;
@@ -3089,6 +3118,9 @@
             updateAsfButtons();
             showAsfStatus('Сохраните путь к ASF перед запуском.');
           }
+          break;
+        case 'libraryBusy':
+          $('btn-sync-lib').disabled = Boolean(d.busy);
           break;
         case 'state': {
           const changedAccount = state.shell.dataAccount !== d.dataAccount;
