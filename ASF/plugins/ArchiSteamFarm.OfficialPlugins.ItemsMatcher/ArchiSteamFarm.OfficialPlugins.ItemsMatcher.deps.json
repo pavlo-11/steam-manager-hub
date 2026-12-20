@@ -1,0 +1,146 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v11.0/win-x64",
+    "signature": ""
+  },
+  "compilationOptions": {},
+  "targets": {
+    ".NETCoreApp,Version=v11.0": {},
+    ".NETCoreApp,Version=v11.0/win-x64": {
+      "ArchiSteamFarm.OfficialPlugins.ItemsMatcher/7.0.0.12": {
+        "runtime": {
+          "ArchiSteamFarm.OfficialPlugins.ItemsMatcher.dll": {}
+        },
+        "resources": {
+          "be-BY/ArchiSteamFarm.OfficialPlugins.ItemsMatcher.resources.dll": {
+            "locale": "be-BY"
+          },
+          "bg-BG/ArchiSteamFarm.OfficialPlugins.ItemsMatcher.resources.dll": {
+            "locale": "bg-BG"
+          },
+          "bs-Latn/ArchiSteamFarm.OfficialPlugins.ItemsMatcher.resources.dll": {
+            "locale": "bs-Latn"
+          },
+          "ca-ES/ArchiSteamFarm.OfficialPlugins.ItemsMatcher.resources.dll": {
+            "locale": "ca-ES"
+          },
+          "cs-CZ/ArchiSteamFarm.OfficialPlugins.ItemsMatcher.resources.dll": {
+            "locale": "cs-CZ"
+          },
+          "da-DK/ArchiSteamFarm.OfficialPlugins.ItemsMatcher.resources.dll": {
+            "locale": "da-DK"
+          },
+          "de-DE/ArchiSteamFarm.OfficialPlugins.ItemsMatcher.resources.dll": {
+            "locale": "de-DE"
+          },
+          "el-GR/ArchiSteamFarm.OfficialPlugins.ItemsMatcher.resources.dll": {
+            "locale": "el-GR"
+          },
+          "es-ES/ArchiSteamFarm.OfficialPlugins.ItemsMatcher.resources.dll": {
+            "locale": "es-ES"
+          },
+          "fa-IR/ArchiSteamFarm.OfficialPlugins.ItemsMatcher.resources.dll": {
+            "locale": "fa-IR"
+          },
+          "fi-FI/ArchiSteamFarm.OfficialPlugins.ItemsMatcher.resources.dll": {
+            "locale": "fi-FI"
+          },
+          "fr-FR/ArchiSteamFarm.OfficialPlugins.ItemsMatcher.resources.dll": {
+            "locale": "fr-FR"
+          },
+          "he-IL/ArchiSteamFarm.OfficialPlugins.ItemsMatcher.resources.dll": {
+            "locale": "he-IL"
+          },
+          "hr-HR/ArchiSteamFarm.OfficialPlugins.ItemsMatcher.resources.dll": {
+            "locale": "hr-HR"
+          },
+          "hu-HU/ArchiSteamFarm.OfficialPlugins.ItemsMatcher.resources.dll": {
+            "locale": "hu-HU"
+          },
+          "id-ID/ArchiSteamFarm.OfficialPlugins.ItemsMatcher.resources.dll": {
+            "locale": "id-ID"
+          },
+          "it-IT/ArchiSteamFarm.OfficialPlugins.ItemsMatcher.resources.dll": {
+            "locale": "it-IT"
+          },
+          "ja-JP/ArchiSteamFarm.OfficialPlugins.ItemsMatcher.resources.dll": {
+            "locale": "ja-JP"
+          },
+          "ka-GE/ArchiSteamFarm.OfficialPlugins.ItemsMatcher.resources.dll": {
+            "locale": "ka-GE"
+          },
+          "ko-KR/ArchiSteamFarm.OfficialPlugins.ItemsMatcher.resources.dll": {
+            "locale": "ko-KR"
+          },
+          "lt-LT/ArchiSteamFarm.OfficialPlugins.ItemsMatcher.resources.dll": {
+            "locale": "lt-LT"
+          },
+          "lv-LV/ArchiSteamFarm.OfficialPlugins.ItemsMatcher.resources.dll": {
+            "locale": "lv-LV"
+          },
+          "nl-NL/ArchiSteamFarm.OfficialPlugins.ItemsMatcher.resources.dll": {
+            "locale": "nl-NL"
+          },
+          "no-NO/ArchiSteamFarm.OfficialPlugins.ItemsMatcher.resources.dll": {
+            "locale": "no-NO"
+          },
+          "pl-PL/ArchiSteamFarm.OfficialPlugins.ItemsMatcher.resources.dll": {
+            "locale": "pl-PL"
+          },
+          "pt-BR/ArchiSteamFarm.OfficialPlugins.ItemsMatcher.resources.dll": {
+            "locale": "pt-BR"
+          },
+          "pt-PT/ArchiSteamFarm.OfficialPlugins.ItemsMatcher.resources.dll": {
+            "locale": "pt-PT"
+          },
+          "qps-Ploc/ArchiSteamFarm.OfficialPlugins.ItemsMatcher.resources.dll": {
+            "locale": "qps-Ploc"
+          },
+          "ro-RO/ArchiSteamFarm.OfficialPlugins.ItemsMatcher.resources.dll": {
+            "locale": "ro-RO"
+          },
+          "ru-RU/ArchiSteamFarm.OfficialPlugins.ItemsMatcher.resources.dll": {
+            "locale": "ru-RU"
+          },
+          "sk-SK/ArchiSteamFarm.OfficialPlugins.ItemsMatcher.resources.dll": {
+            "locale": "sk-SK"
+          },
+          "sr-Latn/ArchiSteamFarm.OfficialPlugins.ItemsMatcher.resources.dll": {
+            "locale": "sr-Latn"
+          },
+          "sv-SE/ArchiSteamFarm.OfficialPlugins.ItemsMatcher.resources.dll": {
+            "locale": "sv-SE"
+          },
+          "th-TH/ArchiSteamFarm.OfficialPlugins.ItemsMatcher.resources.dll": {
+            "locale": "th-TH"
+          },
+          "tr-TR/ArchiSteamFarm.OfficialPlugins.ItemsMatcher.resources.dll": {
+            "locale": "tr-TR"
+          },
+          "uk-UA/ArchiSteamFarm.OfficialPlugins.ItemsMatcher.resources.dll": {
+            "locale": "uk-UA"
+          },
+          "vi-VN/ArchiSteamFarm.OfficialPlugins.ItemsMatcher.resources.dll": {
+            "locale": "vi-VN"
+          },
+          "zh-Hans/ArchiSteamFarm.OfficialPlugins.ItemsMatcher.resources.dll": {
+            "locale": "zh-Hans"
+          },
+          "zh-Hant-HK/ArchiSteamFarm.OfficialPlugins.ItemsMatcher.resources.dll": {
+            "locale": "zh-Hant-HK"
+          },
+          "zh-Hant/ArchiSteamFarm.OfficialPlugins.ItemsMatcher.resources.dll": {
+            "locale": "zh-Hant"
+          }
+        }
+      }
+    }
+  },
+  "libraries": {
+    "ArchiSteamFarm.OfficialPlugins.ItemsMatcher/7.0.0.12": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    }
+  }
+}
