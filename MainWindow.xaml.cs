@@ -301,13 +301,19 @@ namespace SamModernScheduler1111
         private readonly Random _rng = new Random();
         private static readonly UTF8Encoding Utf8NoBom = new UTF8Encoding(false);
         private readonly string _settingsPath;
-        private readonly string _libraryCachePath;
-        private readonly string _backupDir;
-        private readonly string _scheduleDir;
-        private readonly string _schedulePath;
-        private readonly string _historyPath;
-        private readonly string _bulkQueuePath;
-        private readonly string _bulkLogPath;
+        private ulong _dataAccount;
+        private ulong _initialLibraryAccount;
+        private int _initialLibraryAttempts;
+        private string _libraryCachePath => Path.Combine(AccountDataRoot, "library_cache.json");
+        private string _backupDir => Path.Combine(AccountDataRoot, "backups");
+        private string _scheduleDir => Path.Combine(AccountDataRoot, "schedules");
+        private string _schedulePath => Path.Combine(AccountDataRoot, "scheduler.json");
+        private string _historyPath => Path.Combine(AccountDataRoot, "scheduler_history.json");
+        private string _bulkQueuePath => Path.Combine(AccountDataRoot, "bulk_queue.json");
+        private string _bulkLogPath => Path.Combine(AccountDataRoot, "bulk_processing.log");
+        private string AccountDataRoot => Path.Combine(App.AppLocalDir, "accounts", _dataAccount.ToString(CultureInfo.InvariantCulture));
+        private bool AccountWorkInProgress => _bulkRunnerActive || _chainRunning || _openingGame || _isRunning;
+        private bool HasCurrentAccountData => _dataAccount != 0 && _dataAccount == (_isHubWindow ? _steamId : ReadGameAccount());
         private static readonly object BulkLogSync = new object();
         private readonly SemaphoreSlim _syncGate = new SemaphoreSlim(1, 1);
 
@@ -393,13 +399,6 @@ namespace SamModernScheduler1111
             InitializeComponent();
 
             _settingsPath = Path.Combine(App.AppLocalDir, "settings.json");
-            _libraryCachePath = Path.Combine(App.AppLocalDir, "library_cache.json");
-            _backupDir = Path.Combine(App.AppLocalDir, "backups");
-            _scheduleDir = Path.Combine(App.AppLocalDir, "schedules");
-            _schedulePath = Path.Combine(App.AppLocalDir, "scheduler.json");
-            _historyPath = Path.Combine(App.AppLocalDir, "scheduler_history.json");
-            _bulkQueuePath = Path.Combine(App.AppLocalDir, "bulk_queue.json");
-            _bulkLogPath = Path.Combine(App.AppLocalDir, "bulk_processing.log");
             Directory.CreateDirectory(App.AppLocalDir);
             Directory.CreateDirectory(_backupDir);
             Directory.CreateDirectory(_scheduleDir);
@@ -409,6 +408,7 @@ namespace SamModernScheduler1111
             LoadSettings();
             LoadLibraryCache();
             ParseStartupArgs();
+            if (_startupSteamAccountId != 0) ActivateAccountData(_startupSteamAccountId);
             if (_activeAppId == 0 && !string.IsNullOrWhiteSpace(_workerPlanPath))
             {
                 try
@@ -969,7 +969,7 @@ private void LogBulkActivity(string category, string message)
 
         private void SendLibrary()
         {
-            var items = _library
+            var items = (HasCurrentAccountData ? _library : new List<LibraryGameEntry>())
                 .OrderByDescending(g => g.IsInstalled)
                 .ThenByDescending(g => g.IsOwned)
                 .ThenBy(g => g.Name, StringComparer.OrdinalIgnoreCase)
@@ -1211,12 +1211,15 @@ private void LogBulkActivity(string category, string message)
                             break;
                         }
                         LoadSettings();
+                        if (_isHubWindow) EnsureLibrarySession();
                         RefreshSteamAccountStatus();
+                        RefreshAccountData();
                         SendState();
                         SendProfileStats();
                         SendLibrary();
                         SendChain();
                         SendBulkState();
+                        TryInitialLibrarySync();
 
                         if (_activeAppId > 0)
                         {
@@ -3356,14 +3359,62 @@ private void LogBulkActivity(string category, string message)
         private void SetSteamAccount(ulong steamId)
         {
             bool changed = _steamId != steamId;
+            if (changed)
+            {
+                try { _steamProfileRequestCts?.Cancel(); } catch { }
+                try { _librarySyncCts?.Cancel(); } catch { }
+                try { _profileStatsCts?.Cancel(); } catch { }
+                _persona = "Steam";
+                _personaAvatar = "";
+                _profileStats = new SteamProfileStats();
+                if (_isHubWindow && AccountWorkInProgress)
+                {
+                    CancelSteamOperations();
+                    if (_bulkRunnerActive) HandleStopBulkQueue();
+                }
+            }
             _steamId = steamId;
             _steamConnected = true;
+            RefreshAccountData();
             if (string.IsNullOrWhiteSpace(_persona) || _persona == "Steam")
                 _persona = "Аккаунт Steam";
             _statusText = "Steam подключён • " + _steamId;
+            if (changed && _isHubWindow) SendProfileStats();
             if (changed || (string.IsNullOrWhiteSpace(_personaAvatar) && DateTime.UtcNow >= _nextProfileHeaderRetryUtc))
                 _ = LoadSteamProfileHeaderAsync(_steamId);
         }
+
+        private void ActivateAccountData(ulong account)
+        {
+            if (_dataAccount == account) return;
+            _dataAccount = account;
+            _library.Clear();
+            _chain.Clear();
+            _schedules.Clear();
+            _history.Clear();
+            _selectedLibraryGames.Clear();
+            _bulkQueue = new BulkQueueModel();
+            if (account == 0) return;
+            Directory.CreateDirectory(AccountDataRoot);
+            Directory.CreateDirectory(_backupDir);
+            Directory.CreateDirectory(_scheduleDir);
+            LoadLibraryCache();
+            LoadSchedulerData();
+            LoadBulkQueue();
+        }
+
+        private void RefreshAccountData()
+        {
+            if (_isHubWindow && !AccountWorkInProgress && _dataAccount != _steamId)
+            {
+                ActivateAccountData(_steamId);
+                SendState();
+                SendLibrary();
+                SendChain();
+                SendBulkState();
+            }
+        }
+
 
         private async Task LoadSteamProfileHeaderAsync(ulong steamId)
         {
@@ -3430,7 +3481,7 @@ private void LogBulkActivity(string category, string message)
                         {
                             bool running = await checkTask;
                             int previous = Interlocked.Exchange(ref _steamProcessState, running ? 1 : 0);
-                            if (firstCheck || previous != (running ? 1 : 0))
+                            if (firstCheck || previous != (running ? 1 : 0) || (running && _isHubWindow))
                             {
                                 if (previous == 1 && !running) CancelSteamOperations();
                                 await Dispatcher.InvokeAsync(() => HandleSteamProcessTransition(running), DispatcherPriority.Background).Task;
@@ -3476,7 +3527,7 @@ private void LogBulkActivity(string category, string message)
             if (running)
             {
                 _steamOfflineStateSent = false;
-                if (_activeAppId == 0 && _steamClient == null) InitializeSteamLibrarySession();
+                if (_isHubWindow && _activeAppId == 0) EnsureLibrarySession();
                 else RefreshSteamAccountStatus();
             }
             else
@@ -3490,6 +3541,9 @@ private void LogBulkActivity(string category, string message)
                 _statusText = "Steam не запущен";
                 if (_bulkRunnerActive) HandleStopBulkQueue();
             }
+            RefreshAccountData();
+            if (running) TryInitialLibrarySync();
+            else _initialLibraryAccount = 0;
             if (running || !_steamOfflineStateSent)
             {
                 SendState();
@@ -3543,6 +3597,34 @@ private void LogBulkActivity(string category, string message)
             {
                 if (_steamClient != null) _steamCallbackTimer.Start();
                 else _steamCallbackTimer.Stop();
+            }
+        }
+
+        private void EnsureLibrarySession()
+        {
+            if (!_isHubWindow || _isClosing) return;
+            if (_steamClient?.SteamApps008 != null)
+            {
+                RefreshSteamAccountStatus();
+                if (_steamId != 0 || _librarySyncCts != null) return;
+            }
+            if (IsSteamClientRunning()) InitializeSteamLibrarySession();
+            else RefreshSteamAccountStatus();
+        }
+
+        private void TryInitialLibrarySync()
+        {
+            if (!_isHubWindow || !_webReady || _isClosing || !HasCurrentAccountData || AccountWorkInProgress ||
+                _syncGate.CurrentCount == 0 || _library.Any(g => g.IsOwned)) return;
+            if (_initialLibraryAccount != _dataAccount)
+            {
+                _initialLibraryAccount = _dataAccount;
+                _initialLibraryAttempts = 0;
+            }
+            if (_initialLibraryAttempts < 2)
+            {
+                _initialLibraryAttempts++;
+                _ = SyncLibraryAsync();
             }
         }
 
@@ -4681,16 +4763,24 @@ private void LogBulkActivity(string category, string message)
 
         private async Task SyncLibraryAsync()
         {
+            EnsureLibrarySession();
+            if (!HasCurrentAccountData || _steamClient?.SteamApps008 == null)
+            {
+                SendToast("warn", "Не удалось определить текущий аккаунт Steam.");
+                return;
+            }
             if (!await _syncGate.WaitAsync(0)) return;
             var requestCts = new CancellationTokenSource(TimeSpan.FromMinutes(2));
             _librarySyncCts = requestCts;
+            ulong account = _dataAccount;
+            Client steamClient = _steamClient;
             try
             {
                 _statusText = "Синхронизация библиотеки...";
                 SendState();
 
                 var byAppId = new Dictionary<uint, LibraryGameEntry>();
-                foreach (var g in _library)
+                foreach (var g in TryReadJson<List<LibraryGameEntry>>(_libraryCachePath) ?? _library)
                     byAppId[g.AppId] = g;
                 requestCts.Token.ThrowIfCancellationRequested();
 
@@ -4721,18 +4811,18 @@ private void LogBulkActivity(string category, string message)
                 {
                     try
                     {
-                        if (_steamClient?.SteamApps008 != null && candidateIds.Count > 0)
+                        if (steamClient?.SteamApps008 != null && candidateIds.Count > 0)
                         {
                             int checkedCount = 0;
                             foreach (uint id in candidateIds.OrderBy(x => x))
                             {
                                 requestCts.Token.ThrowIfCancellationRequested();
                                 bool sub = false;
-                                try { sub = _steamClient.SteamApps008.IsSubscribedApp(id); } catch { }
+                                try { sub = steamClient.SteamApps008.IsSubscribedApp(id); } catch { }
                                 if (sub)
                                 {
                                     string name = null;
-                                    try { name = _steamClient.SteamApps001?.GetAppData(id, "name"); } catch { }
+                                    try { name = steamClient.SteamApps001?.GetAppData(id, "name"); } catch { }
                                     if (byAppId.TryGetValue(id, out var existing))
                                     {
                                         existing.IsOwned = true;
@@ -4835,7 +4925,8 @@ private void LogBulkActivity(string category, string message)
                 }
 
                 requestCts.Token.ThrowIfCancellationRequested();
-                if (!IsSteamClientRunning()) throw new OperationCanceledException(requestCts.Token);
+                if (!IsSteamClientRunning() || _dataAccount != account || _steamId != account || _steamClient != steamClient || steamClient.SteamUser.GetSteamId() != account)
+                    throw new OperationCanceledException(requestCts.Token);
 
                 _library.Clear();
                 _library.AddRange(byAppId.Values);
