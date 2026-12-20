@@ -175,6 +175,32 @@
       steamSearching: 'Поиск…',
       searchLibPh: 'Поиск по названию или AppID (Ctrl+F)...',
       filterAll: 'Все',
+      libFavorites: 'Избранное',
+      libSort: 'Сортировка библиотеки',
+      libSortInstalled: 'Сначала установленные',
+      libSortName: 'По названию',
+      libSortRecent: 'По последнему запуску',
+      libPosters: 'Постеры',
+      libTiles: 'Плитки',
+      libList: 'Список',
+      libSize: 'Размер',
+      libSelect: 'Выбрать игры',
+      libExitSelection: 'Выйти из выбора',
+      libSelectAllOwned: 'Выбрать все доступные игры',
+      libSelectGame: 'Выбрать для массовой обработки',
+      libCount: 'Игр: {total} · Установлено: {installed}',
+      libPages: 'Страницы библиотеки',
+      libPrevious: 'Назад',
+      libNext: 'Далее',
+      libPageCount: '{from}–{to} из {total}',
+      libGameMenu: 'Действия · {name}',
+      libOpenAchievements: 'Открыть достижения',
+      libAddFavorite: 'Добавить в избранное',
+      libRemoveFavorite: 'Убрать из избранного',
+      libFavoriteLogin: 'Войдите в Steam, чтобы сохранять избранное.',
+      libStorageError: 'Не удалось сохранить настройки библиотеки.',
+      libPlaytimeUnknown: 'Время игры неизвестно',
+      libFavoritesEmpty: 'Добавьте игры в избранное через меню «⋯» на карточке.',
       filterInstalled: 'Установлены',
       sortDefault: 'Сначала установленные',
       sortName: 'По названию (А–Я)',
@@ -509,6 +535,32 @@
       steamSearching: 'Searching…',
       searchLibPh: 'Search by name or AppID (Ctrl+F)...',
       filterAll: 'All',
+      libFavorites: 'Favorites',
+      libSort: 'Sort library',
+      libSortInstalled: 'Installed first',
+      libSortName: 'By name',
+      libSortRecent: 'By last played',
+      libPosters: 'Posters',
+      libTiles: 'Tiles',
+      libList: 'List',
+      libSize: 'Size',
+      libSelect: 'Select games',
+      libExitSelection: 'End selection',
+      libSelectAllOwned: 'Select all available games',
+      libSelectGame: 'Select for bulk actions',
+      libCount: 'Games: {total} · Installed: {installed}',
+      libPages: 'Library pages',
+      libPrevious: 'Previous',
+      libNext: 'Next',
+      libPageCount: '{from}–{to} of {total}',
+      libGameMenu: 'Actions · {name}',
+      libOpenAchievements: 'Open achievements',
+      libAddFavorite: 'Add to favorites',
+      libRemoveFavorite: 'Remove from favorites',
+      libFavoriteLogin: 'Sign in to Steam to save favorites.',
+      libStorageError: 'Could not save your library preferences.',
+      libPlaytimeUnknown: 'Playtime unavailable',
+      libFavoritesEmpty: 'Add games from the card’s ⋯ menu.',
       filterInstalled: 'Installed',
       sortDefault: 'Installed first',
       sortName: 'By name (A–Z)',
@@ -689,7 +741,11 @@
     bulk: { status: 'idle', results: [] },
     libFilter: 'all',
     libSearch: '',
-    libShown: 120,
+    libSort: 'installed',
+    libView: 'tile',
+    libSize: 3,
+    libPage: 0,
+    libSelecting: false,
     achievements: [],
     achFilter: 'all',
     achSearch: '',
@@ -1076,6 +1132,7 @@
     if (!document.getElementById(`view-${p}`)) return;
     if (p === 'library' && state.shell.isGameMode) return;
     if (p === 'asf' && state.shell.isGameMode) return;
+    closeLibraryMenu();
     state.page = p;
     document.querySelectorAll('.nav-btn[data-page]').forEach(b => b.classList.toggle('active', b.dataset.page === p));
     document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === `view-${p}`));
@@ -1149,12 +1206,6 @@
     steamCard.classList.toggle('online', isOnline);
     steamCard.classList.toggle('scanning', isScanning);
     $('steam-name').textContent = isOnline ? String(sh.persona || 'Steam').replace(/^Steam Community\s*::\s*/i, '') : 'Steam';
-    const steamKpiIcon = $('lib-kpi-steam-icon');
-    steamKpiIcon.classList.toggle('green', isOnline);
-    steamKpiIcon.classList.toggle('amber', !isOnline);
-    steamKpiIcon.innerHTML = isOnline
-      ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg>'
-      : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
 
     const avatar = $('steam-avatar');
     if (isOnline && sh.personaAvatar) {
@@ -1163,21 +1214,6 @@
     } else {
       avatar.removeAttribute('src');
       avatar.hidden = true;
-    }
-
-    $('lib-kpi-total').textContent = sh.totalGames || 0;
-    $('lib-kpi-installed').textContent = sh.installedGames || 0;
-    $('lib-kpi-owned').textContent = sh.ownedGames || 0;
-    const kpiSteam = $('lib-kpi-steam');
-    if (isOnline) {
-      kpiSteam.textContent = currentDict().steamOnline;
-      kpiSteam.style.color = '#4ade80';
-    } else if (isScanning) {
-      kpiSteam.textContent = currentDict().steamSearching;
-      kpiSteam.style.color = '#fbbf24';
-    } else {
-      kpiSteam.textContent = currentDict().steamOffline;
-      kpiSteam.style.color = '#fbbf24';
     }
 
     const libBadge = $('nav-lib-badge');
@@ -1249,46 +1285,247 @@
       $(id).disabled = Boolean(reason) && !(id === 'btn-run-sched' && $(id).classList.contains('running'));
   }
 
+  const libraryPageSize = 60;
+  const libraryPreferencesKey = 'sam.library.preferences';
+  let libraryFavorites = new Set();
+  let libraryFavoriteAccount = '';
+  let libraryMenu = null;
+  let libraryProjection = null;
+  let libraryIndex = new Map();
+  let librarySearchTimer;
+
+  function readLibraryStorage(key, fallback) {
+    try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
+    catch { return fallback; }
+  }
+
+  function writeLibraryStorage(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); return true; }
+    catch { toast('error', currentDict().libStorageError); return false; }
+  }
+
+  function initializeLibraryPreferences() {
+    const saved = readLibraryStorage(libraryPreferencesKey, {});
+    if (['all', 'installed', 'favorites'].includes(saved.filter)) state.libFilter = saved.filter;
+    if (['installed', 'name', 'time', 'recent'].includes(saved.sort)) state.libSort = saved.sort;
+    if (['poster', 'tile', 'list'].includes(saved.view)) state.libView = saved.view;
+    if (Number.isInteger(saved.size) && saved.size >= 1 && saved.size <= 5) state.libSize = saved.size;
+    $('lib-sort').value = state.libSort;
+    $('lib-size').value = state.libSize;
+  }
+
+  function saveLibraryPreferences() {
+    writeLibraryStorage(libraryPreferencesKey, {
+      filter: state.libFilter, sort: state.libSort, view: state.libView, size: state.libSize
+    });
+  }
+
+  function updateLibraryFavoriteAccount() {
+    const id = String(state.shell.steamId || '');
+    const account = /^\d{17}$/.test(id) && id === String(state.shell.dataAccount || '') ? id : '';
+    if (account === libraryFavoriteAccount) return false;
+    libraryFavoriteAccount = account;
+    const saved = account ? readLibraryStorage('sam.library.favorites.' + account, []) : [];
+    libraryFavorites = new Set(Array.isArray(saved) ? saved.filter(id => Number.isInteger(id) && id > 0) : []);
+    return true;
+  }
+
+  function setLibraryItems(items) {
+    const games = items.filter(game => Number.isInteger(game?.appId) && game.appId > 0);
+    // Selection replies can carry the full library. Keep the sorted projection for checkbox-only changes.
+    const metadataChanged = games.length !== state.library.length || games.some((game, i) => {
+      const before = state.library[i];
+      return game.appId !== before.appId || game.name !== before.name || game.isInstalled !== before.isInstalled ||
+        game.playtimeMinutes !== before.playtimeMinutes || game.lastPlayed !== before.lastPlayed;
+    });
+    if (metadataChanged) libraryProjection = null;
+    state.library = games;
+    libraryIndex = new Map(games.map(game => [game.appId, game]));
+  }
+
   function filteredLibrary() {
     const q = state.libSearch.trim().toLowerCase();
+    const key = JSON.stringify([q, state.libFilter, state.libSort, document.documentElement.lang]);
+    if (libraryProjection?.key === key && libraryProjection.favorites === libraryFavorites)
+      return libraryProjection.ids;
     const list = state.library.filter(g => {
       if (state.libFilter === 'installed' && !g.isInstalled) return false;
+      if (state.libFilter === 'favorites' && !libraryFavorites.has(g.appId)) return false;
       if (q && !(String(g.name || '').toLowerCase().includes(q) || String(g.appId).includes(q))) return false;
       return true;
     });
-    const alphabetical = (a, b) => String(a.name || '').localeCompare(String(b.name || '')) || a.appId - b.appId;
-    list.sort((a, b) => Number(b.isInstalled) - Number(a.isInstalled) || alphabetical(a, b));
-    return list;
+    const collator = new Intl.Collator(document.documentElement.lang, { numeric: true, sensitivity: 'base' });
+    const alphabetical = (a, b) => collator.compare(a.name || '', b.name || '') || a.appId - b.appId;
+    const value = state.libSort === 'time' ? g => g.playtimeMinutes ?? -Infinity
+      : state.libSort === 'recent' ? g => timestampValue(g.lastPlayed) ?? -Infinity
+      : state.libSort === 'installed' ? g => Number(g.isInstalled) : null;
+    if (value) {
+      const values = new Map(list.map(g => [g.appId, value(g)]));
+      list.sort((a, b) => values.get(b.appId) - values.get(a.appId) || alphabetical(a, b));
+    } else list.sort(alphabetical);
+    libraryProjection = { key, favorites: libraryFavorites, ids: list.map(game => game.appId) };
+    return libraryProjection.ids;
   }
 
-  function renderGameCard(g) {
-    const cls = g.isInstalled ? 'installed' : (g.isOwned ? 'owned' : 'cached');
+  function gameDetails(g) {
     const dict = currentDict();
-    const lbl = g.isInstalled ? dict.gameInstalled + ' · ' + (g.isOwned ? dict.gameOwned : dict.gameNoAccess) : (g.isOwned ? dict.gameOwned : dict.gameCached);
-    const gameStats = [];
-    if (g.playtimeMinutes != null) gameStats.push(`${(Number(g.playtimeMinutes) / 60).toFixed(1)} ${dict.gameHours}`);
     const lastPlayed = timestampValue(g.lastPlayed);
-    if (lastPlayed !== null) gameStats.push(new Date(lastPlayed).toLocaleDateString());
-    const gameStatsHtml = gameStats.length ? `<small class="game-stats-line">${gameStats.map(esc).join(' · ')}</small>` : '';
-    return `<div class="game-card-shell">` +
-      `<label class="game-select"><input type="checkbox" data-game-check="${g.appId}" ${g.isBulkSelected ? 'checked' : ''} ${g.isOwned ? '' : 'disabled'}><span>${esc(dict.bulkSelectGame)}</span></label>` +
-      `<button class="game-card" type="button" data-open-app="${g.appId}">` +
-      `<div class="game-cover-wrap"><img loading="lazy" src="${coverUrl(g.appId)}" alt="" onerror="this.style.display='none';this.nextElementSibling.style.display='grid'">` +
-      `<div class="game-cover-fallback" style="display:none">${esc(g.appId)}</div>` +
-      `<span class="game-pill ${cls}">${lbl}</span></div>` +
-      `<div class="game-meta"><strong>${esc(g.name)}</strong><small>AppID: ${g.appId}</small>${gameStatsHtml}</div></button></div>`;
+    return ['AppID ' + g.appId, g.isOwned ? dict.gameOwned : dict.gameCached,
+      lastPlayed === null ? '' : new Date(lastPlayed).toLocaleDateString(document.documentElement.lang)].filter(Boolean).join(' · ');
+  }
+
+  function createLibraryCard(game, signature) {
+    const dict = currentDict();
+    const id = game.appId;
+    const name = game.name || 'AppID ' + id;
+    const hours = game.playtimeMinutes == null ? dict.libPlaytimeUnknown
+      : (game.playtimeMinutes / 60).toLocaleString(document.documentElement.lang, { maximumFractionDigits: 1 }) + ' ' + dict.gameHours;
+    const card = document.createElement('article');
+    card.className = 'game-card-shell card';
+    card.dataset.appId = id;
+    card.dataset.signature = signature;
+    card.innerHTML = `
+      <button class="game-card" type="button" data-library-open="${id}" title="${esc(gameDetails(game))}">
+        <span class="game-cover-wrap"><span class="game-cover-fallback" aria-hidden="true">▦</span></span>
+        <span class="game-meta"><strong>${esc(name)}</strong><small>${esc(hours)}</small>
+          ${game.isInstalled ? `<span class="library-installed"><span aria-hidden="true">●</span> ${esc(dict.gameInstalled)}</span>` : ''}</span>
+      </button>
+      <button class="btn-soft library-game-more" type="button" data-library-menu="${id}" aria-haspopup="menu"
+        aria-expanded="false" aria-label="${esc(dict.libGameMenu.replace('{name}', name))}">⋯</button>
+      <label class="game-select" hidden><input type="checkbox" data-game-check="${id}" aria-label="${esc(dict.bulkSelectGame + ' · ' + name)}"></label>`;
+    const mode = state.libView;
+    if (mode !== 'list') {
+      const cover = document.createElement('img');
+      cover.loading = 'lazy';
+      cover.decoding = 'async';
+      cover.alt = '';
+      cover.addEventListener('error', () => {
+        if (!cover.isConnected) return;
+        if (mode === 'poster' && !cover.classList.contains('library-cover-landscape')) {
+          cover.classList.add('library-cover-landscape');
+          cover.src = coverUrl(id);
+        } else cover.remove();
+      });
+      cover.src = mode === 'poster'
+        ? `https://cdn.cloudflare.steamstatic.com/steam/apps/${id}/library_600x900.jpg` : coverUrl(id);
+      card.querySelector('.game-cover-wrap').append(cover);
+    }
+    return card;
   }
 
   function renderLibrary() {
+    const dict = currentDict();
+    const number = value => value.toLocaleString(document.documentElement.lang);
     const list = filteredLibrary();
-    const slice = list.slice(0, state.libShown);
-    $('lib-grid').innerHTML = slice.map(renderGameCard).join('');
+    state.libPage = Math.max(0, Math.min(state.libPage, Math.ceil(list.length / libraryPageSize) - 1));
+    const start = state.libPage * libraryPageSize;
+    const slice = list.slice(start, start + libraryPageSize);
+    const grid = $('lib-grid');
+    grid.dataset.mode = state.libView;
+    grid.dataset.selecting = String(state.libSelecting);
+    grid.style.setProperty('--lib-card-width', (state.libView === 'poster' ? 100 + state.libSize * 16 : 148 + state.libSize * 24) + 'px');
+    grid.style.setProperty('--lib-row-height', (38 + state.libSize * 6) + 'px');
+    const rendered = new Map(Array.from(grid.children, card => [Number(card.dataset.appId), card]));
+    const wanted = new Set(slice);
+    for (const [id, card] of rendered) {
+      if (wanted.has(id)) continue;
+      if (libraryMenu?.appId === id) closeLibraryMenu();
+      card.remove();
+    }
+    let position = grid.firstElementChild;
+    for (const id of slice) {
+      const game = libraryIndex.get(id);
+      const signature = JSON.stringify([state.libView, document.documentElement.lang, game.name,
+        game.isInstalled, game.isOwned, game.playtimeMinutes, game.lastPlayed]);
+      let card = rendered.get(id);
+      if (!card || card.dataset.signature !== signature) {
+        const next = createLibraryCard(game, signature);
+        if (libraryMenu?.appId === id) closeLibraryMenu();
+        if (card === position) position = card?.nextElementSibling || null;
+        card?.remove();
+        card = next;
+      }
+      if (card !== position) grid.insertBefore(card, position);
+      position = card.nextElementSibling;
+      card.classList.toggle('is-favorite', libraryFavorites.has(id));
+      const check = card.querySelector('[data-game-check]');
+      check.checked = Boolean(game.isBulkSelected);
+      check.disabled = !game.isOwned;
+      check.parentElement.hidden = !state.libSelecting;
+    }
+    $('lib-count').textContent = dict.libCount.replace('{total}', number(state.library.length))
+      .replace('{installed}', number(state.library.filter(g => g.isInstalled).length));
     const selectedCount = state.library.filter(g => g.isBulkSelected).length;
-    $('bulk-selection-count').textContent = currentDict().bulkSelectionCount.replace('{count}', selectedCount);
+    $('lib-bulk-actions').hidden = !state.libSelecting || selectedCount === 0;
+    $('bulk-selection-count').textContent = dict.bulkSelectionCount.replace('{count}', number(selectedCount));
+    $('btn-select-all-games').hidden = !state.libSelecting;
+    $('btn-select-all-games').disabled = !state.library.some(game => game.isOwned);
+    $('lib-select-mode').setAttribute('aria-pressed', String(state.libSelecting));
+    $('lib-select-mode').textContent = state.libSelecting ? dict.libExitSelection : dict.libSelect;
+    document.querySelectorAll('[data-lib-filter],[data-lib-view]').forEach(button => {
+      const active = button.dataset.libFilter ? button.dataset.libFilter === state.libFilter : button.dataset.libView === state.libView;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
     $('lib-empty').hidden = list.length > 0;
-    const moreWrap = $('lib-more-wrap');
-    moreWrap.hidden = list.length <= state.libShown;
-    if (!moreWrap.hidden) $('btn-lib-more').textContent = `${currentDict().btnShowMore} (${list.length - state.libShown})`;
+    $('lib-empty').querySelector('p').textContent = state.libFilter === 'favorites'
+      ? libraryFavoriteAccount ? dict.libFavoritesEmpty : dict.libFavoriteLogin : dict.libEmptyDesc;
+    $('lib-pagination').hidden = list.length <= libraryPageSize;
+    $('lib-previous').disabled = start === 0;
+    $('lib-next').disabled = start + libraryPageSize >= list.length;
+    $('lib-page-count').textContent = dict.libPageCount.replace('{from}', number(start + 1))
+      .replace('{to}', number(start + slice.length)).replace('{total}', number(list.length));
+  }
+
+  function closeLibraryMenu(restoreFocus = false) {
+    if (!libraryMenu) return;
+    const { anchor } = libraryMenu;
+    libraryMenu = null;
+    $('lib-game-menu').hidden = true;
+    anchor.setAttribute('aria-expanded', 'false');
+    if (restoreFocus && anchor.isConnected) anchor.focus({ preventScroll: true });
+  }
+
+  function openLibraryMenu(card, point) {
+    const game = libraryIndex.get(Number(card.dataset.appId));
+    if (!game) return;
+    closeLibraryMenu();
+    const dict = currentDict();
+    const anchor = card.querySelector('[data-library-menu]');
+    const menu = $('lib-game-menu');
+    libraryMenu = { appId: game.appId, account: libraryFavoriteAccount, anchor };
+    $('lib-menu-details').textContent = gameDetails(game);
+    $('lib-menu-favorite').textContent = libraryFavorites.has(game.appId) ? dict.libRemoveFavorite : dict.libAddFavorite;
+    $('lib-menu-favorite').disabled = !libraryFavoriteAccount;
+    $('lib-menu-favorite').title = libraryFavoriteAccount ? '' : dict.libFavoriteLogin;
+    $('lib-menu-select').disabled = !game.isOwned || !libraryFavoriteAccount;
+    anchor.setAttribute('aria-expanded', 'true');
+    menu.hidden = false;
+    const rect = anchor.getBoundingClientRect();
+    menu.style.left = Math.max(8, Math.min(point?.x ?? rect.right, window.innerWidth - menu.offsetWidth - 8)) + 'px';
+    menu.style.top = Math.max(8, Math.min(point?.y ?? rect.bottom, window.innerHeight - menu.offsetHeight - 8)) + 'px';
+    $('lib-menu-open').focus({ preventScroll: true });
+  }
+
+  function useLibraryMenu(action) {
+    const entry = libraryMenu;
+    if (!entry || entry.account !== libraryFavoriteAccount) return;
+    const game = libraryIndex.get(entry.appId);
+    closeLibraryMenu(true);
+    if (!game) return;
+    if (action === 'open') send('openGame', { appId: game.appId });
+    else if (action === 'select' && entry.account && game.isOwned) {
+      state.libSelecting = true;
+      renderLibrary();
+      send('selectLibraryGame', { appId: game.appId, selected: true });
+    } else if (action === 'favorite' && entry.account) {
+      const next = new Set(libraryFavorites);
+      if (!next.delete(game.appId)) next.add(game.appId);
+      if (!writeLibraryStorage('sam.library.favorites.' + entry.account, [...next])) return;
+      libraryFavorites = next;
+      renderLibrary();
+      if (!entry.anchor.isConnected) $('lib-search').focus({ preventScroll: true });
+    }
   }
 
   function renderBulkQueue(data) {
@@ -1581,6 +1818,7 @@
   setInterval(tickClock, 15000);
 
   document.addEventListener('click', e => {
+    if (libraryMenu && !e.target.closest('#lib-game-menu,[data-library-menu]')) closeLibraryMenu();
     const nav = e.target.closest('[data-page]');
     if (nav) { setPage(nav.dataset.page); return; }
 
@@ -1593,8 +1831,15 @@
     const libChip = e.target.closest('[data-lib-filter]');
     if (libChip) {
       state.libFilter = libChip.dataset.libFilter;
-      state.libShown = 120;
-      document.querySelectorAll('[data-lib-filter]').forEach(c => c.classList.toggle('active', c === libChip));
+      state.libPage = 0;
+      saveLibraryPreferences();
+      renderLibrary(); return;
+    }
+
+    const libView = e.target.closest('[data-lib-view]');
+    if (libView) {
+      state.libView = libView.dataset.libView;
+      saveLibraryPreferences();
       renderLibrary(); return;
     }
 
@@ -1626,7 +1871,7 @@
     const deleteSchedule = e.target.closest('[data-delete-schedule]');
     if (deleteSchedule) { send('deleteSchedule', { id: deleteSchedule.dataset.deleteSchedule }); return; }
 
-    const th = e.target.closest('[data-theme]');
+    const th = e.target.closest('.theme-swatch[data-theme]');
     if (th) { pushSettingsPatch({ bgTheme: th.dataset.theme }); return; }
   });
 
@@ -1634,24 +1879,102 @@
   $('modal-ok').onclick = () => closeModal(true);
   $('modal-ack').onchange = e => { $('modal-ok').disabled = !e.target.checked; };
   $('btn-sync-lib').onclick = () => send('syncLibrary');
-  $('btn-lib-more').onclick = () => { state.libShown += 120; renderLibrary(); };
-  $('lib-search').oninput = e => { state.libSearch = e.target.value; state.libShown = 120; renderLibrary(); };
-  $('lib-grid').addEventListener('change', e => {
-    if (e.target.matches('[data-game-check]'))
-      send('selectLibraryGame', { appId: Number(e.target.dataset.gameCheck), selected: e.target.checked });
+  initializeLibraryPreferences();
+  renderLibrary();
+
+  function changeLibraryPage(delta) {
+    state.libPage += delta;
+    closeLibraryMenu();
+    renderLibrary();
+    $('main-scroll').scrollTop = 0;
+    $('lib-search').focus({ preventScroll: true });
+  }
+  $('lib-previous').onclick = () => changeLibraryPage(-1);
+  $('lib-next').onclick = () => changeLibraryPage(1);
+  $('lib-search').oninput = e => {
+    state.libSearch = e.target.value;
+    state.libPage = 0;
+    clearTimeout(librarySearchTimer);
+    librarySearchTimer = setTimeout(renderLibrary, 100);
+  };
+  $('lib-sort').onchange = e => {
+    state.libSort = e.target.value;
+    state.libPage = 0;
+    saveLibraryPreferences();
+    renderLibrary();
+  };
+  $('lib-size').oninput = e => { state.libSize = Number(e.target.value); renderLibrary(); };
+  $('lib-size').onchange = saveLibraryPreferences;
+  $('lib-select-mode').onclick = () => {
+    state.libSelecting = !state.libSelecting;
+    if (!state.libSelecting && state.library.some(game => game.isBulkSelected)) send('clearLibrarySelection');
+    renderLibrary();
+  };
+  const libGrid = $('lib-grid');
+  libGrid.addEventListener('change', e => {
+    if (!state.libSelecting || !e.target.matches('[data-game-check]')) return;
+    const game = libraryIndex.get(Number(e.target.dataset.gameCheck));
+    if (game?.isOwned) send('selectLibraryGame', { appId: game.appId, selected: e.target.checked });
   });
+  libGrid.addEventListener('click', e => {
+    const menuButton = e.target.closest('[data-library-menu]');
+    if (menuButton) {
+      if (libraryMenu?.anchor === menuButton) closeLibraryMenu(true);
+      else openLibraryMenu(menuButton.closest('.game-card-shell'));
+      return;
+    }
+    const button = e.target.closest('[data-library-open]');
+    if (!button) return;
+    const game = libraryIndex.get(Number(button.dataset.libraryOpen));
+    if (!game) return;
+    if (state.libSelecting) {
+      const checkbox = button.parentElement.querySelector('[data-game-check]');
+      if (!checkbox.disabled) checkbox.click();
+    } else send('openGame', { appId: game.appId });
+  });
+  libGrid.addEventListener('contextmenu', e => {
+    const card = e.target.closest('.game-card-shell');
+    if (!card) return;
+    e.preventDefault();
+    openLibraryMenu(card, e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : null);
+  });
+  const libraryMenuElement = $('lib-game-menu');
+  document.body.append(libraryMenuElement);
+  $('lib-menu-open').onclick = () => useLibraryMenu('open');
+  $('lib-menu-favorite').onclick = () => useLibraryMenu('favorite');
+  $('lib-menu-select').onclick = () => useLibraryMenu('select');
+  libraryMenuElement.addEventListener('keydown', e => {
+    if (e.key === 'Escape' || e.key === 'Tab') {
+      e.preventDefault();
+      closeLibraryMenu(true);
+      return;
+    }
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+    e.preventDefault();
+    const buttons = Array.from(libraryMenuElement.querySelectorAll('button:not(:disabled)'));
+    const index = buttons.indexOf(document.activeElement);
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? buttons.length - 1
+      : (index + (e.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
+    buttons[next]?.focus({ preventScroll: true });
+  });
+  $('main-scroll').addEventListener('scroll', () => closeLibraryMenu(), { passive: true });
+  window.addEventListener('resize', () => closeLibraryMenu());
   $('btn-select-all-games').onclick = () => send('selectAllLibraryGames');
   $('btn-clear-game-selection').onclick = () => send('clearLibrarySelection');
   $('btn-bulk-unlock').onclick = async () => {
+    const account = libraryFavoriteAccount;
     const count = state.library.filter(g => g.isBulkSelected).length;
     if (!count) { toast('warn', currentDict().bulkNoGames); return; }
-    if (await confirmModal(d => [d.bulkConfirmUnlockTitle, d.bulkConfirmCount.replace('{count}', count) + '\n\n' + d.bulkDisclaimer], true, true))
+    if (await confirmModal(d => [d.bulkConfirmUnlockTitle, d.bulkConfirmCount.replace('{count}', count) + '\n\n' + d.bulkDisclaimer], true, true)
+      && account && account === libraryFavoriteAccount)
       send('startBulkQueue', { operation: 'unlock', confirmed: true });
   };
   $('btn-bulk-reset').onclick = async () => {
+    const account = libraryFavoriteAccount;
     const count = state.library.filter(g => g.isBulkSelected).length;
     if (!count) { toast('warn', currentDict().bulkNoGames); return; }
-    if (await confirmModal(d => [d.bulkConfirmResetTitle, d.bulkConfirmCount.replace('{count}', count) + '\n\n' + d.bulkDisclaimer], true, true))
+    if (await confirmModal(d => [d.bulkConfirmResetTitle, d.bulkConfirmCount.replace('{count}', count) + '\n\n' + d.bulkDisclaimer], true, true)
+      && account && account === libraryFavoriteAccount)
       send('startBulkQueue', { operation: 'reset', confirmed: true });
   };
   $('btn-bulk-pause').onclick = () => send('pauseBulkQueue');
@@ -2577,13 +2900,17 @@
           const changedAccount = state.shell.dataAccount !== d.dataAccount;
           const changedSteamId = (state.shell.steamId || '') !== (d.steamId || '');
           state.shell = d;
-          if (changedAccount) {
-            state.library = [];
+          const favoritesChanged = updateLibraryFavoriteAccount();
+          if (changedAccount || changedSteamId) {
+            closeLibraryMenu();
+            setLibraryItems([]);
+            state.libSelecting = false;
+            state.libPage = 0;
             state.bulk = null;
             state.chain = {};
             renderLibrary();
             renderBulkQueue();
-          }
+          } else if (favoritesChanged) renderLibrary();
           if (changedSteamId && !d.isGameMode) {
             farmDashboardSnapshot = null;
             farmObservedAt = null;
@@ -2598,7 +2925,7 @@
         }
         case 'library':
           if ((d.account || '') !== (state.shell.dataAccount || '')) break;
-          state.library = d.items || [];
+          setLibraryItems(d.items || []);
           renderLibrary(); renderChain();
           break;
         case 'bulkQueue': renderBulkQueue(d); break;

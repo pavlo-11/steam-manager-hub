@@ -967,6 +967,7 @@ private void LogBulkActivity(string category, string message)
                 steamConnected = _steamConnected,
                 steamScanning = steamScanning,
                 steamId = _steamId > 0 ? _steamId.ToString(CultureInfo.InvariantCulture) : "",
+                dataAccount = HasCurrentAccountData ? _dataAccount.ToString(CultureInfo.InvariantCulture) : "",
                 persona = _persona,
                 personaAvatar = _personaAvatar,
                 totalGames = HasCurrentAccountData ? _library.Count : 0,
@@ -1017,6 +1018,7 @@ private void LogBulkActivity(string category, string message)
             PostJson(new
             {
                 type = "library",
+                account = HasCurrentAccountData ? _dataAccount.ToString(CultureInfo.InvariantCulture) : "",
                 items = items
             });
         }
@@ -1329,7 +1331,7 @@ private void LogBulkActivity(string category, string message)
 
                     case "selectAllLibraryGames":
                         _selectedLibraryGames.Clear();
-                        foreach (var game in _library) _selectedLibraryGames.Add(game.AppId);
+                        foreach (var game in _library.Where(game => game.IsOwned)) _selectedLibraryGames.Add(game.AppId);
                         SendLibrary();
                         break;
 
