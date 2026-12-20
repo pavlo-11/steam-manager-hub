@@ -188,6 +188,23 @@ namespace Sam.SteamActivity.Tests
                 }
                 Assert(!SteamActivitySwitchSignal.HasActiveSam(bot), "ended SAM operation still reported");
             });
+            Run("game-time process marker is typed and released with the AppID witness", () =>
+            {
+                using (var process = System.Diagnostics.Process.GetCurrentProcess())
+                {
+                    string account = "76561198000000000";
+                    int pid = process.Id;
+                    long started = process.StartTime.ToUniversalTime().Ticks;
+                    using (SteamActivitySwitchSignal.TrackGameProcess(account, pid, started))
+                    using (SteamActivitySwitchSignal.TrackGameTimeProcess(account, pid, started))
+                    {
+                        Assert(SteamActivitySwitchSignal.HasGameProcess(account, pid, started), "ordinary process witness missing");
+                        Assert(SteamActivitySwitchSignal.HasGameTimeProcess(account, pid, started), "typed time-session marker missing");
+                    }
+                    Assert(!SteamActivitySwitchSignal.HasGameProcess(account, pid, started), "ordinary process witness leaked");
+                    Assert(!SteamActivitySwitchSignal.HasGameTimeProcess(account, pid, started), "typed time-session marker leaked");
+                }
+            });
 
             Run("Steam activity projection ends occupied wait from current ASF state", () => WithSettings((service, directory) =>
             {

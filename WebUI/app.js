@@ -6,6 +6,26 @@
       navLibrary: 'Библиотека',
       navAchievements: 'Достижения',
       navChains: 'Цепочки планов',
+      navGameTime: 'Игровое время',
+      gameTimeTitle: 'Игровое время', gameTimeWaitingSteam: 'Проверяем Steam…',
+      gameTimeSingleLimit: 'Одна активная игра', gameTimeActive: 'Активная сессия',
+      gameTimeNew: 'Новая сессия', gameTimeChoose: 'Выбрать игру из библиотеки',
+      gameTimeSearch: 'Поиск по библиотеке', gameTimeNoGames: 'Нет доступных игр в библиотеке.',
+      gameTimePickerHint: 'Показаны первые 100 игр. Используйте поиск, чтобы найти остальные.',
+      gameTimeDuration: 'Продолжительность сессии', gameTime1Hour: '1 час', gameTime3Hours: '3 часа',
+      gameTime8Hours: '8 часов', gameTimeCustom: 'Своё время', gameTimeUnlimited: 'Без ограничений',
+      gameTimeCustomMinutes: 'Минуты', gameTimeTarget: 'Цель общего времени Steam (необязательно)',
+      gameTimeTargetPlaceholder: 'Например, 100 часов',
+      gameTimeTargetNote: 'Цель рассчитывается от последнего подтверждённого времени Steam. Обновление часов Steam может запаздывать.',
+      gameTimeStart: 'Запустить сессию', gameTimeStop: 'Остановить сессию',
+      gameTimeEmpty: 'Нет активных сессий. Выберите игру, чтобы начать.',
+      gameTimeSteamTotal: 'Подтверждённое Steam время', gameTimeSteamUnavailable: 'Подтверждённое время недоступно',
+      gameTimeSessionElapsed: 'Локальное время сессии', gameTimeRemaining: 'До автоостановки',
+      gameTimeSessionUnlimited: 'Без ограничения', gameTimeSteamLag: 'Последние данные Steam; их обновление может запаздывать.',
+      gameTimeCached: 'кэш библиотеки SAM',
+      gameTimeSteamOffline: 'Steam не подключён. Запустите клиент и войдите в аккаунт.',
+      gameTimeSteamOnline: 'Steam подключён', gameTimeNoPlaytime: 'Время Steam пока не загружено',
+      gameTimeBusy: 'Запуск сессии…', gameTimeSelectFirst: 'Выберите игру из списка.',
       navSettings: 'Настройки',
       navFaq: 'Справка',
       libTitle: 'Библиотека игр',
@@ -369,6 +389,26 @@
       navLibrary: 'Library',
       navAchievements: 'Achievements',
       navChains: 'Plan Chains',
+      navGameTime: 'Playtime',
+      gameTimeTitle: 'Playtime', gameTimeWaitingSteam: 'Checking Steam…',
+      gameTimeSingleLimit: 'One active game', gameTimeActive: 'Active session',
+      gameTimeNew: 'New session', gameTimeChoose: 'Choose a game from your library',
+      gameTimeSearch: 'Search your library', gameTimeNoGames: 'No eligible library games.',
+      gameTimePickerHint: 'Showing the first 100 games. Search to find the rest.',
+      gameTimeDuration: 'Session duration', gameTime1Hour: '1 hour', gameTime3Hours: '3 hours',
+      gameTime8Hours: '8 hours', gameTimeCustom: 'Custom', gameTimeUnlimited: 'Unlimited',
+      gameTimeCustomMinutes: 'Minutes', gameTimeTarget: 'Target total Steam playtime (optional)',
+      gameTimeTargetPlaceholder: 'For example, 100 hours',
+      gameTimeTargetNote: 'The target uses the latest confirmed Steam playtime. Steam updates can be delayed.',
+      gameTimeStart: 'Start session', gameTimeStop: 'Stop session',
+      gameTimeEmpty: 'No active sessions. Choose a game to begin.',
+      gameTimeSteamTotal: 'Confirmed Steam playtime', gameTimeSteamUnavailable: 'Confirmed playtime unavailable',
+      gameTimeSessionElapsed: 'Local session time', gameTimeRemaining: 'Time to auto stop',
+      gameTimeSessionUnlimited: 'Unlimited', gameTimeSteamLag: 'Latest Steam data; updates can be delayed.',
+      gameTimeCached: 'SAM library cache',
+      gameTimeSteamOffline: 'Steam is disconnected. Start the client and sign in.',
+      gameTimeSteamOnline: 'Steam connected', gameTimeNoPlaytime: 'Steam playtime has not been loaded',
+      gameTimeBusy: 'Starting session…', gameTimeSelectFirst: 'Choose a game from the list.',
       navSettings: 'Settings',
       navFaq: 'Help',
       libTitle: 'Game Library',
@@ -1138,6 +1178,7 @@
     if (!document.getElementById(`view-${p}`)) return;
     if (p === 'library' && state.shell.isGameMode) return;
     if (p === 'asf' && state.shell.isGameMode) return;
+    if (p === 'gametime' && state.shell.isGameMode) return;
     closeLibraryMenu();
     state.page = p;
     document.querySelectorAll('.nav-btn[data-page]').forEach(b => b.classList.toggle('active', b.dataset.page === p));
@@ -1147,6 +1188,7 @@
       renderFarmDashboard();
       requestAsf('asfLoad');
     }
+    if (p === 'gametime') send('gameTimeLoad');
   }
 
   function applyI18n(lang) {
@@ -1830,6 +1872,12 @@
     const nav = e.target.closest('[data-page]');
     if (nav) { setPage(nav.dataset.page); return; }
 
+    const gameTimePick = e.target.closest('[data-game-time-select]');
+    if (gameTimePick) {
+      gameTimeView.selectedAppId = Number(gameTimePick.dataset.gameTimeSelect) || 0;
+      renderGameTimePicker(); return;
+    }
+
     const goto = e.target.closest('[data-goto]');
     if (goto) { setPage(goto.dataset.goto); return; }
 
@@ -2206,6 +2254,96 @@
     $("asf-account-initial").hidden = !avatar.hidden;
   }
 
+  let gameTimeView = { games: [], active: null, account: '', steamConnected: false, busy: false, selectedAppId: 0 };
+  function gameTimeClock(totalSeconds) {
+    const seconds = Math.max(0, Math.floor(totalSeconds || 0));
+    const hours = Math.floor(seconds / 3600);
+    return String(hours).padStart(2, '0') + ':' + String(Math.floor(seconds / 60) % 60).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0');
+  }
+  function renderGameTimePicker() {
+    const dict = currentDict();
+    const query = $('gametime-search').value.trim().toLowerCase();
+    const games = gameTimeView.games.filter(game => !query || (game.name || '').toLowerCase().includes(query) || String(game.appId).includes(query));
+    $('gametime-no-games').hidden = games.length !== 0;
+    $('gametime-picker-hint').hidden = Boolean(query) || games.length <= 100;
+    $('gametime-picker').innerHTML = games.slice(0, 100).map(game => {
+      const selected = Number(game.appId) === Number(gameTimeView.selectedAppId);
+      const total = game.playtimeMinutes == null
+        ? (game.lastLibraryMinutes == null ? dict.gameTimeNoPlaytime
+          : (Number(game.lastLibraryMinutes) / 60).toLocaleString(document.documentElement.lang, { maximumFractionDigits: 1 }) + ' ' + dict.gameHours + ' · ' + dict.gameTimeCached)
+        : (Number(game.playtimeMinutes) / 60).toLocaleString(document.documentElement.lang, { maximumFractionDigits: 1 }) + ' ' + dict.gameHours;
+      return `<button type="button" class="gametime-game${selected ? ' selected' : ''}" data-game-time-select="${Number(game.appId)}" aria-pressed="${selected}">
+        <img loading="lazy" decoding="async" src="${esc(coverUrl(Number(game.appId)))}" alt="" onerror="this.hidden=true" />
+        <span><strong>${esc(game.name || ('AppID ' + game.appId))}</strong><small>${esc(total)}</small></span><i aria-hidden="true">${selected ? '✓' : ''}</i>
+      </button>`;
+    }).join('');
+    renderGameTimeStartButton();
+  }
+  function renderGameTimeStartButton() {
+    const dict = currentDict();
+    const start = $('gametime-start');
+    const ready = gameTimeView.steamConnected && gameTimeView.selectedAppId > 0 && !gameTimeView.busy && !gameTimeView.active;
+    start.disabled = !ready;
+    start.textContent = gameTimeView.busy ? dict.gameTimeBusy : dict.gameTimeStart;
+  }
+  function renderGameTimeClock() {
+    const active = gameTimeView.active;
+    const host = $('gametime-active-content');
+    const badge = $('gametime-active-badge');
+    $('gametime-empty').hidden = Boolean(active);
+    badge.hidden = !active;
+    if (!active) { host.replaceChildren(); return; }
+    if (!host.firstElementChild || Number(host.firstElementChild.dataset.appId) !== Number(active.appId)) {
+      host.innerHTML = `<article class="gametime-session" data-app-id="${Number(active.appId)}">
+        <img class="gametime-session-cover" loading="lazy" decoding="async" src="${esc(coverUrl(Number(active.appId)))}" alt="" onerror="this.hidden=true" />
+        <div class="gametime-session-main"><strong class="gametime-session-name"></strong>
+          <div class="gametime-session-metrics"><div><small>${esc(currentDict().gameTimeSteamTotal)}</small><b class="gametime-steam-total"></b></div><div><small>${esc(currentDict().gameTimeSessionElapsed)}</small><b class="gametime-elapsed"></b></div><div><small>${esc(currentDict().gameTimeRemaining)}</small><b class="gametime-remaining"></b></div></div>
+          <div class="gametime-progress" role="progressbar"><span></span></div><small class="gametime-footnote"></small>
+        </div><button class="btn-outline farm-stop" id="gametime-stop" type="button" data-i18n="gameTimeStop"></button>
+      </article>`;
+      applyI18n(document.documentElement.lang === 'en' ? 'english' : 'russian');
+    }
+    const card = host.firstElementChild;
+    card.querySelector('.gametime-session-name').textContent = active.name || ('AppID ' + active.appId);
+    const elapsed = Math.max(0, (Date.now() - Date.parse(active.startedUtc)) / 1000);
+    card.querySelector('.gametime-elapsed').textContent = gameTimeClock(elapsed);
+    const remaining = active.durationSeconds ? Math.max(0, active.durationSeconds - elapsed) : null;
+    card.querySelector('.gametime-remaining').textContent = remaining === null ? currentDict().gameTimeSessionUnlimited : gameTimeClock(remaining);
+    const confirmed = active.confirmedMinutesAtStart;
+    card.querySelector('.gametime-steam-total').textContent = confirmed == null ? currentDict().gameTimeSteamUnavailable
+      : (confirmed / 60).toLocaleString(document.documentElement.lang, { maximumFractionDigits: 1 }) + ' ' + currentDict().gameHours;
+    const progress = active.durationSeconds ? Math.min(100, elapsed / active.durationSeconds * 100)
+      : (active.targetHours && confirmed != null ? Math.min(100, (confirmed + elapsed / 60) / (active.targetHours * 60) * 100) : 0);
+    card.querySelector('.gametime-progress span').style.width = progress + '%';
+    card.querySelector('.gametime-progress').hidden = !active.durationSeconds && !active.targetHours;
+    card.querySelector('.gametime-footnote').textContent = confirmed == null ? currentDict().gameTimeNoPlaytime : currentDict().gameTimeSteamLag;
+    badge.textContent = currentDict().gameTimeActive;
+  }
+  function renderGameTimeState(data) {
+    if (data.account && state.shell.steamId && data.account !== state.shell.steamId) return;
+    const accountChanged = Boolean(gameTimeView.account && data.account && gameTimeView.account !== data.account);
+    gameTimeView = { ...gameTimeView, ...data, games: data.games || [],
+      selectedAppId: accountChanged ? Number(data.games?.[0]?.appId || 0) : (gameTimeView.selectedAppId || Number(data.games?.[0]?.appId || 0)) };
+    $('gametime-account-status').textContent = data.steamConnected ? currentDict().gameTimeSteamOnline : currentDict().gameTimeSteamOffline;
+    $('gametime-account-status').dataset.connected = String(Boolean(data.steamConnected));
+    renderGameTimePicker();
+    renderGameTimeClock();
+  }
+  $('gametime-search').addEventListener('input', renderGameTimePicker);
+  $('gametime-duration').addEventListener('change', () => { $('gametime-custom-wrap').hidden = $('gametime-duration').value !== 'custom'; });
+  $('gametime-start').addEventListener('click', () => {
+    if (!gameTimeView.selectedAppId || gameTimeView.busy || gameTimeView.active) return;
+    const raw = $('gametime-duration').value;
+    const durationSeconds = raw === 'custom' ? Math.max(1, Number($('gametime-custom-minutes').value) || 0) * 60 : Number(raw);
+    gameTimeView.busy = true;
+    renderGameTimeStartButton();
+    send('gameTimeStart', { appId: gameTimeView.selectedAppId, durationSeconds, targetHours: $('gametime-target-hours').value.trim(), account: gameTimeView.account });
+  });
+  $('gametime-active-content').addEventListener('click', e => {
+    if (!e.target.closest('#gametime-stop')) return;
+    send('gameTimeStop');
+  });
+
   let steamActivity = null;
   let steamWaitCancellation = false;
   function renderSteamActivity(view, canCancel) {
@@ -2224,6 +2362,7 @@
       idle: ['Steam подключён', 'Steam connected', 'Нет активных операций', 'No active operations'],
       farm: ['Фарм карточек ASF', 'ASF card farming', 'Фарм активен', 'Farming active'],
       sam: ['Активная операция SAM', 'SAM operation in progress', 'Работа с достижениями', 'Working on achievements'],
+      gameTime: ['Игровое время', 'Playtime session', 'SAM удерживает игровой контекст Steam', 'SAM is holding a Steam game context'],
       toSam: ['Переключение на SAM…', 'Switching to SAM…', '', ''],
       toAsf: ['Переключение на ASF…', 'Switching to ASF…', '', ''],
       occupied: ['Ожидание освобождения аккаунта Steam', 'Waiting for Steam to release the account', 'Steam ещё не завершил предыдущую игровую сессию. Фарм начнётся автоматически после освобождения аккаунта.', 'Steam is still closing the previous game session. Farming will begin automatically when the account is free.'],
@@ -2237,7 +2376,8 @@
       checking: ['Проверяем состояние Steam', 'Checking Steam status', 'Ожидается актуальный статус', 'Waiting for a fresh status'],
       disconnected: ['Steam не подключён', 'Steam disconnected', '', '']
     };
-    const kind = Date.now() - current.Observed > 12000 ? 'checking' : current.Kind;
+    const kind = current.Kind === 'gameTime' ? 'gameTime'
+      : Date.now() - current.Observed > 12000 ? 'checking' : current.Kind;
     const label = labels[kind] || labels.checking;
     const elapsed = ['toSam', 'toAsf'].includes(kind) && kind === current.Kind && Number.isFinite(current.Since)
       ? Math.max(0, Math.floor((Date.now() - current.Since) / 1000)) : null;
@@ -2287,6 +2427,7 @@
   $('farm-cancel').onclick = cancelSteamWait;
   function updateElapsedStatus() {
     renderSteamActivity();
+    renderGameTimeClock();
     renderAsfLiveStatus();
     if (farmDashboardSnapshot && Date.now() - farmDashboardSnapshot.received > 12000) {
       farmDashboardSnapshot = null;
@@ -2816,6 +2957,7 @@
       const dict = currentDict();
       switch (d.type) {
         case 'steamActivity': renderSteamActivity(d.activity, d.canCancel); break;
+        case 'gameTime': renderGameTimeState(d); break;
         case 'asfSnapshot': {
           if (asfBusy || d.revision < asfRevision || d.key !== (state.shell.steamId || '')) break;
           const now = Date.now();

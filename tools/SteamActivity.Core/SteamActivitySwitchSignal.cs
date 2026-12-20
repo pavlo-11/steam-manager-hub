@@ -43,6 +43,17 @@ namespace Sam.SteamActivity
         public static EventWaitHandle TrackGameProcess(string account, int pid, long startedUtcTicks) =>
             new EventWaitHandle(false, EventResetMode.ManualReset, GameProcessName(account, pid, startedUtcTicks));
 
+        // A typed marker lets SAM distinguish its time-context worker from achievement windows
+        // without introducing another ownership lock. The ordinary game marker still handles exit.
+        public static EventWaitHandle TrackGameTimeProcess(string account, int pid, long startedUtcTicks) =>
+            new EventWaitHandle(false, EventResetMode.ManualReset, GameTimeProcessName(account, pid, startedUtcTicks));
+
+        public static bool HasGameTimeProcess(string account, int pid, long startedUtcTicks)
+        {
+            if (!EventWaitHandle.TryOpenExisting(GameTimeProcessName(account, pid, startedUtcTicks), out var handle)) return false;
+            using (handle) return true;
+        }
+
         public static bool HasGameProcess(string account, int pid, long startedUtcTicks)
         {
             if (!EventWaitHandle.TryOpenExisting(GameProcessName(account, pid, startedUtcTicks), out var handle)) return false;
@@ -58,6 +69,9 @@ namespace Sam.SteamActivity
         private static string GameProcessName(string account, int pid, long startedUtcTicks) =>
             Name(account) + "_Game_" + pid.ToString(System.Globalization.CultureInfo.InvariantCulture) + "_" +
             startedUtcTicks.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        private static string GameTimeProcessName(string account, int pid, long startedUtcTicks) =>
+            GameProcessName(account, pid, startedUtcTicks) + "_Time";
 
         public static bool HasPendingFarmSwitch(string botName)
         {
