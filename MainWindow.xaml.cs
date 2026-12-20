@@ -389,9 +389,12 @@ namespace SamModernScheduler1111
         private long _gameTimeParentStartedTicks;
         private uint _gameTimeWorkerAppId;
         private GameTimeSessionModel _gameTimeSession;
+        private readonly Dictionary<uint, GameTimeSessionModel> _gameTimeSessions = new Dictionary<uint, GameTimeSessionModel>();
+        private readonly HashSet<uint> _gameTimeStartReservations = new HashSet<uint>();
         private Process _gameTimeWorkerProcess;
         private Task _gameTimeOperation;
         private bool _gameTimeStarting;
+        private DateTime _gameTimeCategoryStartedUtc;
         private TaskCompletionSource<bool> _gameTimeReleased;
         private string _gameTimeError;
         private CancellationTokenSource _gameTimeSessionCts;
@@ -402,6 +405,9 @@ namespace SamModernScheduler1111
             public string Name { get; set; }
             public ulong Account { get; set; }
             public DateTime StartedUtc { get; set; }
+            public bool Starting { get; set; }
+            public Process WorkerProcess { get; set; }
+            public CancellationTokenSource Lifetime { get; set; }
             public int? DurationSeconds { get; set; }
             public decimal? TargetHours { get; set; }
             public int? ConfirmedMinutesAtStart { get; set; }
@@ -1731,6 +1737,14 @@ private void LogBulkActivity(string category, string message)
                                 GetString(msg, "targetHours"), GetString(msg, "account"));
                         break;
                     case "gameTimeStop":
+                        if (_isHubWindow)
+                        {
+                            uint stopAppId = GetUInt(msg, "appId");
+                            if (stopAppId == 0) RequestGameTimeWorkerExit();
+                            else RequestGameTimeWorkerExit(stopAppId);
+                        }
+                        break;
+                    case "gameTimeStopAll":
                         if (_isHubWindow) RequestGameTimeWorkerExit();
                         break;
                     case "cancelSteamWait":
@@ -4235,13 +4249,29 @@ private void LogBulkActivity(string category, string message)
                     playtimeMinutes = GetConfirmedSteamPlaytimeMinutes(game.AppId),
                     lastLibraryMinutes = game.PlaytimeMinutes
                 }).ToList();
-            var session = _gameTimeSession;
+            var sessions = _gameTimeSessions.Values
+                .OrderBy(item => item.StartedUtc == default(DateTime) ? DateTime.MaxValue : item.StartedUtc)
+                .ThenBy(item => item.AppId)
+                .Select(item => new
+                {
+                    appId = item.AppId,
+                    name = item.Name,
+                    account = item.Account.ToString(CultureInfo.InvariantCulture),
+                    startedUtc = item.StartedUtc == default(DateTime) ? null : item.StartedUtc.ToString("O", CultureInfo.InvariantCulture),
+                    durationSeconds = item.DurationSeconds,
+                    targetHours = item.TargetHours,
+                    confirmedMinutesAtStart = item.ConfirmedMinutesAtStart,
+                    starting = item.Starting
+                }).ToList();
+            var session = _gameTimeSessions.Values.FirstOrDefault(item => !item.Starting) ?? _gameTimeSession;
             PostJson(new
             {
                 type = "gameTime",
                 account,
                 steamConnected = _steamConnected && _steamId != 0,
                 games,
+                sessions,
+                activeCount = _gameTimeSessions.Count,
                 active = session == null ? null : new
                 {
                     appId = session.AppId,
@@ -4252,15 +4282,22 @@ private void LogBulkActivity(string category, string message)
                     targetHours = session.TargetHours,
                     confirmedMinutesAtStart = session.ConfirmedMinutesAtStart
                 },
-                busy = _gameTimeStarting || (_asfOperation != null && !_asfOperation.IsCompleted)
+                busy = _gameTimeStarting || (_asfOperation != null && !_asfOperation.IsCompleted && _gameTimeSessions.Count == 0)
             });
-            if ((session != null || _gameTimeStarting) && _activityView?.Kind != "toAsf" &&
+            if ((_gameTimeSessions.Count != 0 || _gameTimeStarting) && _activityView?.Kind != "toAsf" &&
                 (_activityView?.Kind != "toSam" || session != null))
             {
+                var firstSession = _gameTimeSessions.Values.Where(item => !item.Starting)
+                    .OrderBy(item => item.StartedUtc).FirstOrDefault();
+                int activeCount = _gameTimeSessions.Count;
                 var view = new AsfIntegration.ActivityView
                 {
-                    Account = account, Kind = session == null ? "gameTimeStarting" : "gameTime", GameName = session?.Name,
-                    Since = session == null ? (long?)null : new DateTimeOffset(session.StartedUtc).ToUnixTimeMilliseconds(),
+                    Account = account, Kind = activeCount == 0 ? "gameTimeStarting" : "gameTime",
+                    GameName = activeCount > 1 ? (string.Equals(_settings.Language, "english", StringComparison.OrdinalIgnoreCase)
+                        ? activeCount.ToString(CultureInfo.InvariantCulture) + " games"
+                        : activeCount.ToString(CultureInfo.InvariantCulture) + " игр") : firstSession?.Name,
+                    Since = _gameTimeCategoryStartedUtc == default(DateTime) ? null :
+                        (long?)new DateTimeOffset(_gameTimeCategoryStartedUtc).ToUnixTimeMilliseconds(),
                     Observed = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
                 };
                 _activityView = view;
@@ -4279,8 +4316,16 @@ private void LogBulkActivity(string category, string message)
 
         private async Task StartGameTimeSessionAsync(uint appId, int durationSeconds, string targetHoursText, string requestedAccount)
         {
-            if (_asfPageBusy || _gameTimeStarting || _gameTimeSession != null || _gameTimeWorkerProcess != null ||
-                (_asfOperation != null && !_asfOperation.IsCompleted))
+            bool joiningExistingCategory = _gameTimeSessions.Count != 0;
+            if (!joiningExistingCategory && _gameTimeStartReservations.Count != 0)
+            {
+                SendToast("warn", "Подготовка первой игровой сессии уже выполняется.");
+                SendGameTimeState();
+                return;
+            }
+            if (_asfPageBusy || (!joiningExistingCategory && (_gameTimeStarting || _gameTimeSession != null ||
+                _gameTimeWorkerProcess != null || (_gameTimeOperation != null && !_gameTimeOperation.IsCompleted) ||
+                (_asfOperation != null && !_asfOperation.IsCompleted))))
             {
                 SendToast("warn", "Уже выполняется операция Steam. Дождитесь её завершения.");
                 SendGameTimeState();
@@ -4337,12 +4382,21 @@ private void LogBulkActivity(string category, string message)
                 }
                 targetSeconds = (int)Math.Min(int.MaxValue, Math.Ceiling(remaining));
             }
-            if (FindGameTimeWorkerProcesses(requestedAccount).Count != 0)
+            if (_gameTimeSessions.ContainsKey(appId) || !_gameTimeStartReservations.Add(appId))
             {
+                SendToast("warn", "Для этой игры уже запущена или запускается сессия.");
+                SendGameTimeState();
+                return;
+            }
+            if (!joiningExistingCategory && FindGameTimeWorkerProcesses(requestedAccount).Count != 0)
+            {
+                _gameTimeStartReservations.Remove(appId);
                 SendToast("warn", AsfPageText("Сессия игрового времени уже запущена.", "A playtime session is already running."));
                 return;
             }
-            var currentSamProcesses = FindSteamGameProcesses(requestedAccount);
+            var currentSamProcesses = joiningExistingCategory
+                ? new HashSet<(int Pid, long Started)>()
+                : FindSteamGameProcesses(requestedAccount);
             if (currentSamProcesses.Count > 0)
             {
                 if (!ConfirmSteamSwitch()) { SendGameTimeState(); return; }
@@ -4350,6 +4404,7 @@ private void LogBulkActivity(string category, string message)
                     WaitForSteamGameProcessExitAsync(_steamId.ToString(CultureInfo.InvariantCulture), process, _asfLifetime.Token)));
                 if (releases.Any(released => !released))
                 {
+                    _gameTimeStartReservations.Remove(appId);
                     SendToast("error", "Не удалось подтвердить освобождение текущей Steam-сессии SAM.");
                     SendGameTimeState();
                     return;
@@ -4357,6 +4412,7 @@ private void LogBulkActivity(string category, string message)
             }
             if (!_steamConnected || _steamId.ToString(CultureInfo.InvariantCulture) != requestedAccount || !HasCurrentAccountData)
             {
+                _gameTimeStartReservations.Remove(appId);
                 SendToast("error", "Аккаунт Steam изменился во время переключения. Сессию не запускал.");
                 SendGameTimeState();
                 return;
@@ -4365,10 +4421,59 @@ private void LogBulkActivity(string category, string message)
             if (targetSeconds.HasValue && (!effectiveDuration.HasValue || targetSeconds.Value < effectiveDuration.Value))
                 effectiveDuration = targetSeconds;
 
+            if (joiningExistingCategory && (_gameTimeSessionCts == null ||
+                _gameTimeSessions.Values.Any(active => active.Account != _steamId)))
+            {
+                _gameTimeStartReservations.Remove(appId);
+                SendToast("error", "Активные сессии принадлежат другому аккаунту или завершаются. Дождитесь их остановки.");
+                SendGameTimeState();
+                return;
+            }
+
+            var requestedSession = new GameTimeSessionModel { AppId = appId, Name = libraryGame.Name,
+                Account = _steamId, Starting = true, DurationSeconds = effectiveDuration,
+                TargetHours = targetHours, ConfirmedMinutesAtStart = confirmedMinutes };
+            _gameTimeError = null;
+            _gameTimeSessions.Add(appId, requestedSession);
+            SendGameTimeState();
+
+            if (joiningExistingCategory)
+            {
+                using (var joiningLifetime = CancellationTokenSource.CreateLinkedTokenSource(_gameTimeSessionCts.Token))
+                {
+                    requestedSession.Lifetime = joiningLifetime;
+                    try
+                    {
+                        await RunGameTimeWorkerProcessAsync(appId, libraryGame.Name, _steamId, effectiveDuration,
+                            targetHours, requestedSession, joiningLifetime.Token);
+                    }
+                    catch (OperationCanceledException) when (joiningLifetime.IsCancellationRequested || _isClosing) { }
+                    catch (Exception ex)
+                    {
+                        _gameTimeError = ex.Message;
+                        if (!_isClosing) SendToast("error", "Сессия игрового времени завершилась: " + ex.Message);
+                        App.LogError("GameTimeAdditionalSession", ex);
+                    }
+                    finally
+                    {
+                        _gameTimeSessions.Remove(appId);
+                        _gameTimeStartReservations.Remove(appId);
+                        if (_gameTimeWorkerProcess == null || _gameTimeWorkerProcess.HasExited)
+                        {
+                            try { _gameTimeWorkerProcess?.Dispose(); } catch { }
+                            _gameTimeWorkerProcess = _gameTimeSessions.Values.Select(item => item.WorkerProcess).FirstOrDefault(process => process != null && !process.HasExited);
+                        }
+                        CompleteGameTimeSessionState();
+                    }
+                }
+                return;
+            }
+
             _gameTimeStarting = true;
             _gameTimeError = null;
             _gameTimeReleased = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             _gameTimeSessionCts = CancellationTokenSource.CreateLinkedTokenSource(_asfLifetime.Token);
+            requestedSession.Lifetime = CancellationTokenSource.CreateLinkedTokenSource(_gameTimeSessionCts.Token);
             CancellationToken sessionToken = _gameTimeSessionCts.Token;
             SendGameTimeState();
             try
@@ -4382,8 +4487,11 @@ private void LogBulkActivity(string category, string message)
                     {
                         if (offline != null)
                         {
-                            _gameTimeOperation = RunGameTimeWorkerProcessAsync(appId, libraryGame.Name, _steamId, effectiveDuration, sessionToken);
-                            await _gameTimeOperation;
+                            _gameTimeOperation = RunGameTimeWorkerProcessAsync(appId, libraryGame.Name, _steamId, effectiveDuration,
+                                targetHours, requestedSession, requestedSession.Lifetime.Token);
+                            try { await _gameTimeOperation; }
+                            catch (OperationCanceledException) when (requestedSession.Lifetime.IsCancellationRequested && !sessionToken.IsCancellationRequested) { }
+                            await WaitForGameTimeSessionsToEndAsync(sessionToken);
                         }
                         else
                         {
@@ -4405,8 +4513,11 @@ private void LogBulkActivity(string category, string message)
                                 throw new InvalidOperationException("Не удалось подтвердить, освободил ли ASF Steam-сессию.");
                             if (route == AsfIntegration.GameSteamRoute.Independent)
                             {
-                                _gameTimeOperation = RunGameTimeWorkerProcessAsync(appId, libraryGame.Name, _steamId, effectiveDuration, sessionToken);
-                                await _gameTimeOperation;
+                                _gameTimeOperation = RunGameTimeWorkerProcessAsync(appId, libraryGame.Name, _steamId, effectiveDuration,
+                                    targetHours, requestedSession, requestedSession.Lifetime.Token);
+                                try { await _gameTimeOperation; }
+                                catch (OperationCanceledException) when (requestedSession.Lifetime.IsCancellationRequested && !sessionToken.IsCancellationRequested) { }
+                                await WaitForGameTimeSessionsToEndAsync(sessionToken);
                             }
                             else
                             {
@@ -4420,7 +4531,13 @@ private void LogBulkActivity(string category, string message)
                                         {
                                             workerToken.ThrowIfCancellationRequested();
                                             if (key != AsfAccountKey) throw new InvalidOperationException("Аккаунт Steam изменился.");
-                                            await RunGameTimeWorkerProcessAsync(appId, libraryGame.Name, _steamId, effectiveDuration, workerToken);
+                                            try
+                                            {
+                                                await RunGameTimeWorkerProcessAsync(appId, libraryGame.Name, _steamId, effectiveDuration,
+                                                    targetHours, requestedSession, requestedSession.Lifetime.Token);
+                                            }
+                                            catch (OperationCanceledException) when (requestedSession.Lifetime.IsCancellationRequested && !sessionToken.IsCancellationRequested) { }
+                                            await WaitForGameTimeSessionsToEndAsync(workerToken);
                                         }).Task.Unwrap().ConfigureAwait(false);
                                     }
                                 };
@@ -4449,29 +4566,27 @@ private void LogBulkActivity(string category, string message)
             catch (OperationCanceledException) when (sessionToken.IsCancellationRequested || _isClosing) { }
             catch (Exception ex)
             {
+                if (_gameTimeSessions.Count > 1)
+                {
+                    RequestGameTimeWorkerExit();
+                    try { await WaitForGameTimeSessionsToEndAsync(CancellationToken.None); }
+                    catch (Exception cleanupError) { App.LogError("GameTimeSessionCleanup", cleanupError); }
+                }
                 _gameTimeError = ex.Message;
                 if (!_isClosing) SendToast("error", "Сессия игрового времени завершилась: " + ex.Message);
                 App.LogError("GameTimeSession", ex);
             }
             finally
             {
-                _gameTimeSession = null;
-                _gameTimeStarting = false;
-                _gameTimeOperation = null;
-                try { _gameTimeSessionCts?.Dispose(); } catch { }
-                _gameTimeSessionCts = null;
-                if (_gameTimeWorkerProcess != null && _gameTimeWorkerProcess.HasExited)
-                {
-                    try { _gameTimeWorkerProcess.Dispose(); } catch { }
-                    _gameTimeWorkerProcess = null;
-                }
-                _gameTimeReleased.TrySetResult(_gameTimeError == null && _gameTimeWorkerProcess == null);
-                SendGameTimeState();
+                _gameTimeSessions.Remove(appId);
+                _gameTimeStartReservations.Remove(appId);
+                try { requestedSession.Lifetime?.Dispose(); } catch { }
+                CompleteGameTimeSessionState();
             }
         }
 
         private async Task RunGameTimeWorkerProcessAsync(uint appId, string gameName, ulong account,
-            int? durationSeconds, CancellationToken token)
+            int? durationSeconds, decimal? targetHours, GameTimeSessionModel session, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
             string executable = Process.GetCurrentProcess().MainModule?.FileName;
@@ -4492,6 +4607,7 @@ private void LogBulkActivity(string category, string message)
                     CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden });
                 if (child == null) throw new InvalidOperationException("Не удалось запустить процесс SAM для игровой сессии.");
                 _gameTimeWorkerProcess = child;
+                session.WorkerProcess = child;
                 _childGameProcesses.Add(child);
                 long started = child.StartTime.ToUniversalTime().Ticks;
                 _childGameProcessAccounts[(child.Id, started)] = account.ToString(CultureInfo.InvariantCulture);
@@ -4513,9 +4629,16 @@ private void LogBulkActivity(string category, string message)
                         }
                         token.ThrowIfCancellationRequested();
                         if (child.HasExited) throw new InvalidOperationException("Процесс игрового времени завершился до запуска сессии.");
-                        _gameTimeSession = new GameTimeSessionModel { AppId = appId, Name = gameName,
-                            Account = account, StartedUtc = DateTime.UtcNow, DurationSeconds = durationSeconds,
-                            ConfirmedMinutesAtStart = GetConfirmedSteamPlaytimeMinutes(appId) };
+                        session.Name = gameName;
+                        session.Account = account;
+                        session.StartedUtc = DateTime.UtcNow;
+                        if (_gameTimeCategoryStartedUtc == default(DateTime)) _gameTimeCategoryStartedUtc = session.StartedUtc;
+                        session.DurationSeconds = durationSeconds;
+                        session.TargetHours = targetHours;
+                        session.ConfirmedMinutesAtStart = GetConfirmedSteamPlaytimeMinutes(appId);
+                        session.Starting = false;
+                        _gameTimeSession = session;
+                        _gameTimeStarting = _gameTimeSessions.Values.Any(item => item.Starting);
                         SendGameTimeState();
                         while (!child.HasExited)
                         {
@@ -4538,12 +4661,14 @@ private void LogBulkActivity(string category, string message)
                                 catch (Exception ex) { App.LogError("Stop owned game-time worker", ex); }
                             }
                         }
-                        _gameTimeSession = null;
+                        session.WorkerProcess = null;
+                        _gameTimeSessions.Remove(appId);
                         _childGameProcessAccounts.Remove((child.Id, started));
                         _childGameProcesses.Remove(child);
                         try { child.Dispose(); } catch { }
-                        if (ReferenceEquals(_gameTimeWorkerProcess, child)) _gameTimeWorkerProcess = null;
-                        SendGameTimeState();
+                        if (ReferenceEquals(_gameTimeWorkerProcess, child))
+                            _gameTimeWorkerProcess = _gameTimeSessions.Values.Select(item => item.WorkerProcess).FirstOrDefault(process => process != null && !process.HasExited);
+                        CompleteGameTimeSessionState();
                     }
                 }
             }
@@ -4552,16 +4677,71 @@ private void LogBulkActivity(string category, string message)
         private void RequestGameTimeWorkerExit()
         {
             try { _gameTimeSessionCts?.Cancel(); } catch { }
-            var child = _gameTimeWorkerProcess;
-            if (child == null) return;
+            foreach (var session in _gameTimeSessions.Values.ToArray())
+            {
+                try { session.Lifetime?.Cancel(); } catch { }
+                RequestGameTimeWorkerExit(session);
+            }
+            if (_gameTimeSessions.Count == 0)
+            {
+                var child = _gameTimeWorkerProcess;
+                if (child == null) return;
+                try
+                {
+                    long started = child.StartTime.ToUniversalTime().Ticks;
+                    ulong account = _gameTimeSession?.Account ?? _steamId;
+                    if (account > 0) Sam.SteamActivity.SteamActivitySwitchSignal.RequestGameProcessExit(
+                        account.ToString(CultureInfo.InvariantCulture), child.Id, started);
+                }
+                catch (Exception ex) { App.LogError("Request game-time worker stop", ex); }
+            }
+        }
+
+        private void RequestGameTimeWorkerExit(uint appId)
+        {
+            if (!_gameTimeSessions.TryGetValue(appId, out var session)) return;
+            try { session.Lifetime?.Cancel(); } catch { }
+            RequestGameTimeWorkerExit(session);
+        }
+
+        private void RequestGameTimeWorkerExit(GameTimeSessionModel session)
+        {
+            var child = session?.WorkerProcess;
+            if (child == null || child.HasExited) return;
             try
             {
                 long started = child.StartTime.ToUniversalTime().Ticks;
-                ulong account = _gameTimeSession?.Account ?? _steamId;
-                if (account > 0) Sam.SteamActivity.SteamActivitySwitchSignal.RequestGameProcessExit(
-                    account.ToString(CultureInfo.InvariantCulture), child.Id, started);
+                if (session.Account > 0) Sam.SteamActivity.SteamActivitySwitchSignal.RequestGameProcessExit(
+                    session.Account.ToString(CultureInfo.InvariantCulture), child.Id, started);
             }
             catch (Exception ex) { App.LogError("Request game-time worker stop", ex); }
+        }
+
+        private async Task WaitForGameTimeSessionsToEndAsync(CancellationToken token)
+        {
+            while (_gameTimeSessions.Count != 0)
+            {
+                token.ThrowIfCancellationRequested();
+                await Task.Delay(200, token).ConfigureAwait(true);
+            }
+        }
+
+        private void CompleteGameTimeSessionState()
+        {
+            _gameTimeSession = _gameTimeSessions.Values.FirstOrDefault(item => !item.Starting);
+            _gameTimeStarting = _gameTimeSessions.Values.Any(item => item.Starting);
+            if (_gameTimeSessions.Count == 0 && _gameTimeStartReservations.Count == 0)
+            {
+                _gameTimeCategoryStartedUtc = default(DateTime);
+                _gameTimeReleased?.TrySetResult(_gameTimeError == null && _gameTimeWorkerProcess == null);
+                if (_gameTimeOperation == null || _gameTimeOperation.IsCompleted)
+                {
+                    _gameTimeOperation = null;
+                    try { _gameTimeSessionCts?.Dispose(); } catch { }
+                    _gameTimeSessionCts = null;
+                }
+            }
+            SendGameTimeState();
         }
 
 
@@ -4631,15 +4811,22 @@ private void LogBulkActivity(string category, string message)
                     _steamConnected, ReadWindowsInternetStatus(), samActive, switching,
                     DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), _activityView);
                 if (switching == "toSam") _activityView.Since = samSince;
-                if (_gameTimeStarting && _gameTimeSession == null && switching == null)
+                if (_gameTimeStarting && _gameTimeSessions.Count == 0 && switching == null)
                     _activityView.Kind = "gameTimeStarting";
-                if (switching == null && (_gameTimeSession != null || _gameTimeError != null && _activityView.Kind != "farm"))
+                if (switching == null && (_gameTimeSessions.Count != 0 || _gameTimeError != null && _activityView.Kind != "farm"))
                 {
-                    if (_gameTimeSession != null)
+                    if (_gameTimeSessions.Count != 0)
                     {
                         _activityView.Kind = "gameTime";
-                        _activityView.GameName = _gameTimeSession.Name;
-                        _activityView.Since = new DateTimeOffset(_gameTimeSession.StartedUtc).ToUnixTimeMilliseconds();
+                        var firstSession = _gameTimeSessions.Values.Where(item => !item.Starting)
+                            .OrderBy(item => item.StartedUtc).FirstOrDefault();
+                        _activityView.GameName = _gameTimeSessions.Count > 1
+                            ? (string.Equals(_settings.Language, "english", StringComparison.OrdinalIgnoreCase)
+                                ? _gameTimeSessions.Count.ToString(CultureInfo.InvariantCulture) + " games"
+                                : _gameTimeSessions.Count.ToString(CultureInfo.InvariantCulture) + " игр")
+                            : firstSession?.Name;
+                        _activityView.Since = _gameTimeCategoryStartedUtc == default(DateTime) ? null :
+                            (long?)new DateTimeOffset(_gameTimeCategoryStartedUtc).ToUnixTimeMilliseconds();
                     }
                     else
                     {
@@ -4675,7 +4862,7 @@ private void LogBulkActivity(string category, string message)
 
         private bool HasAsfSwitchConflict(string bot)
         {
-            return _bulkRunnerActive || _chainRunning || _gameTimeStarting || _gameTimeSession != null ||
+            return _bulkRunnerActive || _chainRunning || _gameTimeStarting || _gameTimeSessions.Count != 0 ||
                 (_gameTimeOperation != null && !_gameTimeOperation.IsCompleted) || (_asfOperation != null && !_asfOperation.IsCompleted) ||
                 Sam.SteamActivity.SteamActivitySwitchSignal.HasActiveSam(bot);
         }
@@ -4742,7 +4929,7 @@ private void LogBulkActivity(string category, string message)
                     bool startFarm = (action == "start" || action == "resume") && saved.Enabled &&
                         saved.Bindings.TryGetValue(key, out _);
                     string boundBot = startFarm ? saved.Bindings[key] : null;
-                    bool gameTimeActive = startFarm && (_gameTimeStarting || _gameTimeSession != null ||
+                    bool gameTimeActive = startFarm && (_gameTimeStarting || _gameTimeSessions.Count != 0 || _gameTimeSession != null ||
                         _gameTimeWorkerProcess != null && !_gameTimeWorkerProcess.HasExited ||
                         _gameTimeOperation != null && !_gameTimeOperation.IsCompleted);
                     bool activeSam = startFarm && HasAsfSwitchConflict(boundBot);
@@ -4794,13 +4981,13 @@ private void LogBulkActivity(string category, string message)
                         _asfIntegration.PublishActivity(_activityView);
                         PostActivity(_activityView);
                     }
-                    if (switchingToFarm && (_gameTimeStarting || _gameTimeSession != null || timeWorkers.Count != 0))
+                    if (switchingToFarm && (_gameTimeStarting || _gameTimeSessions.Count != 0 || _gameTimeSession != null || timeWorkers.Count != 0))
                     {
                         // The playtime coordinator can still hold the bot and account reservations
                         // after the worker exits. Release its entire operation before asking ASF to acquire them.
                         var release = _gameTimeReleased;
                         var otherWorkers = timeWorkers.Where(pid => _gameTimeWorkerProcess?.Id != pid.Pid).ToArray();
-                        if (_gameTimeStarting || _gameTimeSession != null) RequestGameTimeWorkerExit();
+                        if (_gameTimeStarting || _gameTimeSessions.Count != 0 || _gameTimeSession != null) RequestGameTimeWorkerExit();
                         else release = null;
                         var exits = await Task.WhenAll(otherWorkers.Select(pid =>
                             WaitForSteamGameProcessExitAsync(key, pid, _asfLifetime.Token, signalOnly: true)));
@@ -6525,7 +6712,7 @@ private void LogBulkActivity(string category, string message)
                 case "applyPreset": case "sortAchievements": case "saveJson": case "loadJson":
                 case "addChainPlans": case "clearChain": case "startChain": case "moveChainItem": case "removeChainItem":
                 case "pauseChain": case "skipChainItem": case "saveSchedule": case "loadSchedule": case "deleteSchedule":
-                case "retryFailed": case "createSimpleSchedule": case "gameTimeStart":
+                case "retryFailed": case "createSimpleSchedule": case "gameTimeStart": case "gameTimeStop": case "gameTimeStopAll":
                     return true;
                 default:
                     return false;

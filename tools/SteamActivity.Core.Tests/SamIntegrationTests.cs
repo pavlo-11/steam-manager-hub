@@ -188,21 +188,32 @@ namespace Sam.SteamActivity.Tests
                 }
                 Assert(!SteamActivitySwitchSignal.HasActiveSam(bot), "ended SAM operation still reported");
             });
-            Run("game-time process marker is typed and released with the AppID witness", () =>
+            Run("parallel game-time process markers stop independently and release with their AppID witnesses", () =>
             {
                 using (var process = System.Diagnostics.Process.GetCurrentProcess())
                 {
                     string account = "76561198000000000";
                     int pid = process.Id;
                     long started = process.StartTime.ToUniversalTime().Ticks;
-                    using (SteamActivitySwitchSignal.TrackGameProcess(account, pid, started))
-                    using (SteamActivitySwitchSignal.TrackGameTimeProcess(account, pid, started))
+                    int secondPid = pid + 100000;
+                    long secondStarted = started + 1;
+                    using (var firstGame = SteamActivitySwitchSignal.TrackGameProcess(account, pid, started))
+                    using (var firstTime = SteamActivitySwitchSignal.TrackGameTimeProcess(account, pid, started))
+                    using (var secondGame = SteamActivitySwitchSignal.TrackGameProcess(account, secondPid, secondStarted))
+                    using (var secondTime = SteamActivitySwitchSignal.TrackGameTimeProcess(account, secondPid, secondStarted))
                     {
                         Assert(SteamActivitySwitchSignal.HasGameProcess(account, pid, started), "ordinary process witness missing");
                         Assert(SteamActivitySwitchSignal.HasGameTimeProcess(account, pid, started), "typed time-session marker missing");
+                        Assert(SteamActivitySwitchSignal.HasGameProcess(account, secondPid, secondStarted), "second process witness missing");
+                        Assert(SteamActivitySwitchSignal.HasGameTimeProcess(account, secondPid, secondStarted), "second typed marker missing");
+                        Assert(SteamActivitySwitchSignal.RequestGameProcessExit(account, pid, started), "individual stop signal was not delivered");
+                        Assert(firstGame.WaitOne(0) && !firstTime.WaitOne(0), "first session did not receive its process stop signal");
+                        Assert(!secondGame.WaitOne(0) && !secondTime.WaitOne(0), "stopping one session signaled another session");
                     }
                     Assert(!SteamActivitySwitchSignal.HasGameProcess(account, pid, started), "ordinary process witness leaked");
                     Assert(!SteamActivitySwitchSignal.HasGameTimeProcess(account, pid, started), "typed time-session marker leaked");
+                    Assert(!SteamActivitySwitchSignal.HasGameProcess(account, secondPid, secondStarted), "second process witness leaked");
+                    Assert(!SteamActivitySwitchSignal.HasGameTimeProcess(account, secondPid, secondStarted), "second typed marker leaked");
                 }
             });
 
