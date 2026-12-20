@@ -4527,7 +4527,7 @@ private void LogBulkActivity(string category, string message)
                     catch (Exception ex) { App.LogError("SteamRequestUserStats", ex); }
                 }
 
-                _showSchemaMissingWarning = _gameAccess == true && _schemaMissing && _statsCallbackResult.HasValue;
+                _showSchemaMissingWarning = _gameAccess == true && _schemaMissing && _statsCallbackResult == 1;
                 if (achievementStatsReceived && !_schemaMissing) RefreshUnlockedStatesFromSteam();
                 else if (!achievementStatsReceived && _statsCallbackResult.HasValue)
                     SendToast("error", "Steam не вернул статистику игры (код " + _statsCallbackResult.Value + ").");
