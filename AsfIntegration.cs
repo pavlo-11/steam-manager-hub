@@ -16,6 +16,17 @@ namespace SamModernScheduler1111
 {
     internal sealed class AsfIntegration : IDisposable
     {
+        internal sealed class LaunchProgress
+        {
+            public string Status { get; set; }
+            public string Stage { get; set; }
+            public long StartedAt { get; set; }
+            public long StageStartedAt { get; set; }
+            public bool IsPending { get; set; }
+            public bool IpcReady { get; set; }
+            public bool IsFirstRun { get; set; }
+        }
+
         private readonly string root;
         private readonly Func<Settings, AsfIpcReadClient> createClient;
         private readonly Func<HttpMessageHandler> createStopHandler;
@@ -32,6 +43,7 @@ namespace SamModernScheduler1111
         private Task launchTask;
         private string launchStatus;
         private string launchScope;
+        private DateTimeOffset launchRequestedAt;
         private readonly SemaphoreSlim processCommand = new SemaphoreSlim(1, 1);
         private readonly SemaphoreSlim backgroundProbe = new SemaphoreSlim(1, 1);
         private LaunchReport launchReport;
@@ -45,6 +57,7 @@ namespace SamModernScheduler1111
             public string Executable { get; set; }
             public string WorkingDirectory { get; set; }
             public string Arguments { get; set; }
+            public bool DatabaseExistedAtStart { get; set; }
             public long? DatabaseBytes { get; set; }
             public Dictionary<string, DateTimeOffset> Stages { get; set; } = new Dictionary<string, DateTimeOffset>();
             public DateTimeOffset? Exited { get; set; }
@@ -193,7 +206,8 @@ namespace SamModernScheduler1111
                 ownedAsfExitRequested = false;
                 lastAsfExit = null;
                 launchReport = new LaunchReport { Pid = ownedAsfPid, Started = ownedAsfStarted,
-                    Executable = fullPath, WorkingDirectory = workingDirectory, Arguments = start.Arguments };
+                    Executable = fullPath, WorkingDirectory = workingDirectory, Arguments = start.Arguments,
+                    DatabaseExistedAtStart = File.Exists(Path.Combine(configDirectory, "ASF.db")) };
                 try { launchReport.DatabaseBytes = new FileInfo(Path.Combine(configDirectory, "ASF.db")).Length; }
                 catch (IOException) { }
                 catch (UnauthorizedAccessException) { }
@@ -416,6 +430,7 @@ namespace SamModernScheduler1111
                 if (launchTask != null && !launchTask.IsCompleted) return "ASF уже отслеживается.";
                 launchScope = LaunchScope(settings);
                 launchStatus = "Команда принята. Запускаем ASF.";
+                launchRequestedAt = DateTimeOffset.UtcNow;
                 lastAsfExit = null;
                 launchTask = Task.Run(() => MonitorLaunchAsync(settings, token));
                 return launchStatus;
@@ -426,6 +441,37 @@ namespace SamModernScheduler1111
         {
             lock (processSync)
                 return launchScope == LaunchScope(settings) ? lastAsfExit ?? launchStatus : null;
+        }
+
+        internal LaunchProgress GetLaunchProgress(Settings settings)
+        {
+            lock (processSync)
+            {
+                if (launchScope != LaunchScope(settings)) return null;
+                var report = launchReport;
+                string stage = "Process";
+                DateTimeOffset stageStarted = report?.Started ?? launchRequestedAt;
+                if (report != null)
+                {
+                    if (report.Stages.TryGetValue("IpcListening", out var ipcAt)) { stage = "WaitingForIpc"; stageStarted = ipcAt; }
+                    else if (report.Stages.TryGetValue("Plugins", out var pluginsAt)) { stage = "Plugins"; stageStarted = pluginsAt; }
+                    else if (report.Stages.TryGetValue("GlobalDatabaseAndServices", out var servicesAt)) { stage = "GlobalDatabaseAndServices"; stageStarted = servicesAt; }
+                    else if (report.Stages.TryGetValue("Core", out var coreAt)) { stage = "Core"; stageStarted = coreAt; }
+                    if (launchStatus == "ASF запущен. IPC доступен." || launchStatus == "ASF запущен. IPC доступен. Можно запускать бота.") stage = "Ready";
+                }
+                bool ready = stage == "Ready";
+                bool alive = ownedAsfProcess != null && !ownedAsfProcess.HasExited;
+                return new LaunchProgress
+                {
+                    Status = lastAsfExit ?? launchStatus,
+                    Stage = stage,
+                    StartedAt = (report?.Started ?? launchRequestedAt).ToUnixTimeMilliseconds(),
+                    StageStartedAt = stageStarted.ToUnixTimeMilliseconds(),
+                    IsPending = alive && !ready && launchTask != null && !launchTask.IsCompleted,
+                    IpcReady = ready,
+                    IsFirstRun = report != null && !report.DatabaseExistedAtStart
+                };
+            }
         }
 
         private async Task MonitorLaunchAsync(Settings settings, CancellationToken token)

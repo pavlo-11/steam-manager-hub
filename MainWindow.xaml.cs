@@ -3912,9 +3912,10 @@ private void LogBulkActivity(string category, string message)
 
                 string process = _asfIntegration.GetAsfProcessStatus();
                 string launch = _asfIntegration.GetLaunchStatus(saved);
+                var launchProgress = _asfIntegration.GetLaunchProgress(saved);
                 const string ipcReady = "ASF запущен. IPC доступен.";
                 if (snapshot.Available && (launch == null || launch == ipcReady || launch == "Связь с IPC потеряна."))
-                    launch = snapshot.CanStart ? "ASF запущен. IPC доступен. Можно запускать бота" : ipcReady;
+                    launch = snapshot.CanStart ? "ASF запущен. IPC доступен. Можно запускать бота." : ipcReady;
                 else if (snapshot.Ipc != null && !snapshot.Available && launch == ipcReady)
                     launch = null;
                 saved.Bindings.TryGetValue(key, out string bot);
@@ -3931,7 +3932,7 @@ private void LogBulkActivity(string category, string message)
                 if (switching == "toSam") _activityView.Since = samSince;
                 _asfIntegration.PublishActivity(_activityView);
                 PostActivity(_activityView);
-                PostJson(new { type = "asfSnapshot", revision, key, bot = bot ?? "", saved.Enabled, process, launch, snapshot });
+                PostJson(new { type = "asfSnapshot", revision, key, bot = bot ?? "", saved.Enabled, process, launch, launchProgress, snapshot });
             }
             catch (Exception ex)
             {
