@@ -2083,8 +2083,11 @@ private void LogBulkActivity(string category, string message)
                     SendState();
                 }
 
-                _statusText = "Очередь выполнена.";
-                SendToast("success", "Очередь выполнена (" + queue.Count + ").");
+                int succeeded = queue.Count(x => x.IsAlreadyUnlocked);
+                int errors = _lastSchedulerSetFailures + _lastSchedulerStoreFailures;
+                _statusText = errors == 0 ? "Очередь выполнена." : "Очередь завершена с ошибками.";
+                SendToast(errors == 0 ? "success" : "warn",
+                    "Очередь: успешно " + succeeded + ", ошибок " + errors + ".");
                 return _lastSchedulerSetFailures == 0 && _lastSchedulerStoreFailures == 0;
             }
             catch (OperationCanceledException)
@@ -2111,7 +2114,11 @@ private void LogBulkActivity(string category, string message)
             }
         }
 
-        private Task<bool> HandleLockSelected(HashSet<string> selection) => RunVerifiedWriteAsync(() => LockSelected(selection));
+        private async Task<bool> HandleLockSelected(HashSet<string> selection)
+        {
+            await EnsureGameWriteAsync();
+            return LockSelected(selection);
+        }
 
         private async Task<bool> RunVerifiedWriteAsync(Action action)
         {
@@ -2120,25 +2127,34 @@ private void LogBulkActivity(string category, string message)
             return true;
         }
 
-        private void LockSelected(HashSet<string> selection)
+        private bool LockSelected(HashSet<string> selection)
         {
             var selected = _allItems.Where(x => selection.Contains(x.Id) && x.IsAlreadyUnlocked).ToList();
             if (selected.Count == 0)
             {
                 SendToast("warn", "Отметьте открытые достижения.");
-                return;
+                return false;
             }
 
             if (!CanWriteSteamStats())
             {
                 SendToast("error", "Нет подключения к игре.");
-                return;
+                return false;
             }
 
-            int ok = 0;
+            var changed = new List<AchievementItem>();
             foreach (var a in selected)
             {
                 if (_steamClient.SteamUserStats.SetAchievement(a.Id, false))
+                    changed.Add(a);
+            }
+
+            bool stored = changed.Count > 0 && _steamClient.SteamUserStats.StoreStats();
+            _steamClient.RunCallbacks(false);
+
+            if (stored)
+            {
+                foreach (var a in changed)
                 {
                     a.IsAlreadyUnlocked = false;
                     a.IsSelected = false;
@@ -2146,17 +2162,23 @@ private void LogBulkActivity(string category, string message)
                     a.ExactTimeInput = "";
                     a.StatusText = "Закрыто";
                     a.StatusKind = "locked";
-                    ok++;
                 }
             }
-
-            _steamClient.SteamUserStats.StoreStats();
-            _steamClient.RunCallbacks(false);
+            else
+            {
+                foreach (var a in selected) { a.StatusText = "Ошибка Steam"; a.StatusKind = "error"; }
+            }
 
             SendAchievements();
             SendTimeline();
             SendState();
-            SendToast("success", "Закрыто достижений: " + ok + " из " + selected.Count);
+            if (!stored)
+            {
+                SendToast("error", "Steam не сохранил закрытие достижений. Проверьте подключение и повторите позже.");
+                return false;
+            }
+            SendToast("success", "Закрыто достижений: " + changed.Count + " из " + selected.Count);
+            return true;
         }
 
         private Task<bool> HandleResetAllStats() => RunVerifiedWriteAsync(ResetAllStats);
@@ -2469,7 +2491,10 @@ private void LogBulkActivity(string category, string message)
             SetThreadExecutionState(ES_CONTINUOUS);
             SendBulkState();
             if (!interrupted && _bulkQueue.Status == "completed")
-                SendToast("success", "Массовая обработка завершена. Итоговый отчёт готов.");
+            {
+                string summary = "Массовая обработка: успешно " + _bulkQueue.Succeeded + ", ошибок " + _bulkQueue.Errors + ".";
+                SendToast(_bulkQueue.Errors == 0 ? "success" : "warn", summary);
+            }
             else if (_bulkQueue.Status == "stopped")
                 SendToast("info", farmSwitchRequested
                     ? "Очередь завершена после текущей игры для переключения на фарм ASF."
@@ -2981,6 +3006,7 @@ private void LogBulkActivity(string category, string message)
             try
             {
                 if (!process.HasExited) process.Kill();
+                process.WaitForExit();
             }
             catch (Exception ex)
             {
@@ -3270,7 +3296,8 @@ private void LogBulkActivity(string category, string message)
                 }
 
                 if (failedCount > 0)
-                    SendToast("warn", "Цепочка завершена. Ошибок: " + failedCount + ". Можно повторить неудачную задачу.");
+                    SendToast("warn", "Цепочка: успешно " + _chain.Count(x => x.Status == "done") +
+                        ", ошибок " + failedCount + ". Можно повторить неудачную задачу.");
                 else if (farmSwitchRequested)
                     SendToast("warn", "Цепочка завершена для переключения на фарм ASF.");
                 else
