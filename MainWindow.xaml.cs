@@ -82,6 +82,7 @@ namespace SamModernScheduler1111
         public int? AchievementsTotal { get; set; }
         public bool AchievementStatsReliable { get; set; }
         public DateTime? AchievementStatsUpdatedAt { get; set; }
+        public Dictionary<string, bool> AchievementStates { get; set; } = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
     }
 
     public class AchievementItem
@@ -94,6 +95,7 @@ namespace SamModernScheduler1111
         public string IconLocked { get; set; } = "";
         public bool IsHidden { get; set; }
         public bool SpoilerRevealed { get; set; }
+        public bool HasConfirmedState { get; set; }
         public bool IsAlreadyUnlocked { get; set; }
         public bool IsSelected { get; set; }
         public double? GlobalPercent { get; set; }
@@ -333,6 +335,8 @@ namespace SamModernScheduler1111
         private EventWaitHandle _parentCloseSignal;
         private DispatcherTimer _parentCloseMonitor;
         private readonly List<Process> _childGameProcesses = new List<Process>();
+        private readonly Dictionary<(int Pid, long Started), string> _childGameProcessAccounts =
+            new Dictionary<(int Pid, long Started), string>();
 
         private AppSettingsModel _settings = new AppSettingsModel();
         private readonly List<LibraryGameEntry> _library = new List<LibraryGameEntry>();
@@ -772,7 +776,19 @@ private void LogBulkActivity(string category, string message)
                     UseShellExecute = false
                 };
                 Process child = Process.Start(psi);
-                if (_isHubWindow && child != null) _childGameProcesses.Add(child);
+                if (_isHubWindow && child != null)
+                {
+                    _childGameProcesses.Add(child);
+                    try
+                    {
+                        ulong account = ReadGameAccount();
+                        if (account > 0 && !child.HasExited)
+                            _childGameProcessAccounts[(child.Id, child.StartTime.ToUniversalTime().Ticks)] =
+                                account.ToString(CultureInfo.InvariantCulture);
+                    }
+                    catch (InvalidOperationException) { }
+                    catch (System.ComponentModel.Win32Exception) { }
+                }
                 App.LogSteamDiagnostic(appId, "child-launch started=" + (child != null) +
                     " childPid=" + (child?.Id.ToString(CultureInfo.InvariantCulture) ?? "none"));
                 SendToast("info", $"Открыто окно игры (AppID {appId}).");
@@ -791,6 +807,9 @@ private void LogBulkActivity(string category, string message)
                 try
                 {
                     if (!process.HasExited) return false;
+                    int exitedPid = process.Id;
+                    foreach (var identity in _childGameProcessAccounts.Keys.Where(key => key.Pid == exitedPid).ToList())
+                        _childGameProcessAccounts.Remove(identity);
                     process.Dispose();
                 }
                 catch { }
@@ -1086,7 +1105,8 @@ private void LogBulkActivity(string category, string message)
                 iconLockedHash = a.IconLocked,
                 isHidden = a.IsHidden,
                 isSpoilerRevealed = a.SpoilerRevealed,
-                isUnlocked = a.IsAlreadyUnlocked,
+                isUnlocked = a.HasConfirmedState ? (bool?)a.IsAlreadyUnlocked : null,
+                stateKnown = a.HasConfirmedState,
                 isSelected = a.IsSelected,
                 globalPercent = a.GlobalPercent,
                 delayText = FormatDelay(a.DelaySeconds),
@@ -1116,6 +1136,8 @@ private void LogBulkActivity(string category, string message)
             {
                 apiName = a.Id,
                 isSelected = a.IsSelected,
+                isUnlocked = a.HasConfirmedState ? (bool?)a.IsAlreadyUnlocked : null,
+                stateKnown = a.HasConfirmedState,
                 queueOrder = a.QueueOrder.HasValue ? "#" + a.QueueOrder.Value.ToString(CultureInfo.InvariantCulture) : "—",
                 status = a.StatusText,
                 statusKind = a.StatusKind,
@@ -1139,7 +1161,8 @@ private void LogBulkActivity(string category, string message)
                 apiName = a.Id,
                 status = a.StatusText,
                 statusKind = a.StatusKind,
-                isUnlocked = a.IsAlreadyUnlocked,
+                isUnlocked = a.HasConfirmedState ? (bool?)a.IsAlreadyUnlocked : null,
+                stateKnown = a.HasConfirmedState,
                 isSelected = a.IsSelected,
                 isSpoilerRevealed = a.SpoilerRevealed
             });
@@ -1394,7 +1417,7 @@ private void LogBulkActivity(string category, string message)
                     case "selectAllLocked":
                         foreach (var a in _allItems)
                         {
-                            if (!a.IsAlreadyUnlocked)
+                            if (a.HasConfirmedState && !a.IsAlreadyUnlocked)
                                 a.IsSelected = true;
                         }
                         SendAchievements();
@@ -1629,7 +1652,7 @@ private void LogBulkActivity(string category, string message)
         private void HandleToggleSelect(string apiName, bool selected)
         {
             var item = _allItems.FirstOrDefault(x => x.Id == apiName);
-            if (item == null || item.IsAlreadyUnlocked) return;
+            if (item == null || !item.HasConfirmedState || item.IsAlreadyUnlocked) return;
             item.IsSelected = selected;
             SendTimeline();
         }
@@ -1637,7 +1660,7 @@ private void LogBulkActivity(string category, string message)
         private void HandleSetDelay(string apiName, string raw)
         {
             var item = _allItems.FirstOrDefault(x => x.Id == apiName);
-            if (item == null || item.IsAlreadyUnlocked) return;
+            if (item == null || !item.HasConfirmedState || item.IsAlreadyUnlocked) return;
             if (!TryParseDelaySeconds(raw, out int seconds))
             {
                 SendToast("warn", "Введите паузу в формате мм:сс или чч:мм:сс.");
@@ -1654,7 +1677,7 @@ private void LogBulkActivity(string category, string message)
         private void HandleSetExactTime(string apiName, string value)
         {
             var item = _allItems.FirstOrDefault(x => x.Id == apiName);
-            if (item == null || item.IsAlreadyUnlocked) return;
+            if (item == null || !item.HasConfirmedState || item.IsAlreadyUnlocked) return;
 
             string input = (value ?? "").Trim();
             if (input.Length == 0)
@@ -1692,7 +1715,7 @@ private void LogBulkActivity(string category, string message)
 
         private void HandleApplyPreset(string preset, string customTimer)
         {
-            var selected = _allItems.Where(x => x.IsSelected && !x.IsAlreadyUnlocked).ToList();
+            var selected = _allItems.Where(x => x.IsSelected && x.HasConfirmedState && !x.IsAlreadyUnlocked).ToList();
             if (selected.Count == 0)
             {
                 SendToast("warn", "Сначала отметьте галочками нужные закрытые достижения.");
@@ -1911,7 +1934,7 @@ private void LogBulkActivity(string category, string message)
                 return;
             }
 
-            var selected = _allItems.Where(x => x.IsSelected && !x.IsAlreadyUnlocked).ToList();
+            var selected = _allItems.Where(x => x.IsSelected && x.HasConfirmedState && !x.IsAlreadyUnlocked).ToList();
             if (selected.Count == 0)
             {
                 SendToast("warn", "Нет выбранных достижений для сохранения.");
@@ -1974,7 +1997,7 @@ private void LogBulkActivity(string category, string message)
             foreach (var entry in model.Items)
             {
                 int idx = _allItems.FindIndex(x => string.Equals(x.Id, entry.Id, StringComparison.OrdinalIgnoreCase));
-                if (idx >= 0 && !_allItems[idx].IsAlreadyUnlocked)
+                if (idx >= 0 && _allItems[idx].HasConfirmedState && !_allItems[idx].IsAlreadyUnlocked)
                 {
                     var item = _allItems[idx];
                     if (idx != targetPos && targetPos < _allItems.Count)
@@ -2003,7 +2026,7 @@ private void LogBulkActivity(string category, string message)
                 return false;
             }
 
-            var queue = _allItems.Where(x => x.IsSelected && !x.IsAlreadyUnlocked).ToList();
+            var queue = _allItems.Where(x => x.IsSelected && x.HasConfirmedState && !x.IsAlreadyUnlocked).ToList();
             if (queue.Count == 0 || !CanWriteSteamStats())
             {
                 SendToast("warn", "Отметьте закрытые достижения и убедитесь, что игра подключена.");
@@ -3080,7 +3103,7 @@ private void LogBulkActivity(string category, string message)
                 return;
             }
 
-            var selected = _allItems.Where(x => x.IsSelected && !x.IsAlreadyUnlocked).ToList();
+            var selected = _allItems.Where(x => x.IsSelected && x.HasConfirmedState && !x.IsAlreadyUnlocked).ToList();
             if (selected.Count == 0)
             {
                 SendToast("warn", "В открытой игре отметьте галочками достижения.");
@@ -3794,6 +3817,7 @@ private void LogBulkActivity(string category, string message)
                 bool achieved = false;
                 if (_steamClient.SteamUserStats.GetAchievement(a.Id, out achieved))
                 {
+                    a.HasConfirmedState = true;
                     a.IsAlreadyUnlocked = achieved;
                     if (achieved)
                     {
@@ -3826,7 +3850,7 @@ private void LogBulkActivity(string category, string message)
         private static EventWaitHandle _gameProcessTracked;
         private DispatcherTimer _gameProcessExitMonitor;
 
-        private static HashSet<(int Pid, long Started)> FindSteamGameProcesses(string account)
+        private HashSet<(int Pid, long Started)> FindSteamGameProcesses(string account)
         {
             var result = new HashSet<(int Pid, long Started)>();
             using (var self = Process.GetCurrentProcess())
@@ -3841,7 +3865,10 @@ private void LogBulkActivity(string category, string message)
                         if (candidate.HasExited || !string.Equals(candidate.MainModule?.FileName, executable,
                             StringComparison.OrdinalIgnoreCase)) continue;
                         long start = candidate.StartTime.ToUniversalTime().Ticks;
-                        if (Sam.SteamActivity.SteamActivitySwitchSignal.HasGameProcess(account, candidate.Id, start))
+                        var identity = (candidate.Id, start);
+                        bool ownedChild = _childGameProcessAccounts.TryGetValue(identity, out string childAccount) &&
+                            string.Equals(childAccount, account, StringComparison.Ordinal);
+                        if (ownedChild || Sam.SteamActivity.SteamActivitySwitchSignal.HasGameProcess(account, candidate.Id, start))
                             result.Add((candidate.Id, start));
                     }
                     catch (InvalidOperationException) { }
@@ -3851,7 +3878,7 @@ private void LogBulkActivity(string category, string message)
             return result;
         }
 
-        private static async Task<bool> WaitForSteamGameProcessExitAsync(string account,
+        private async Task<bool> WaitForSteamGameProcessExitAsync(string account,
             (int Pid, long Started) identity, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
@@ -3863,8 +3890,9 @@ private void LogBulkActivity(string category, string message)
                 try
                 {
                     if (process.HasExited || process.StartTime.ToUniversalTime().Ticks != identity.Started) return true;
-                    if (!Sam.SteamActivity.SteamActivitySwitchSignal.RequestGameProcessExit(account, identity.Pid, identity.Started))
-                        return process.HasExited;
+                    bool signaled = Sam.SteamActivity.SteamActivitySwitchSignal.RequestGameProcessExit(
+                        account, identity.Pid, identity.Started);
+                    if (!signaled) process.CloseMainWindow();
                     bool exited = await Task.Run(() => process.WaitForExit(10000), token).ConfigureAwait(false);
                     token.ThrowIfCancellationRequested();
                     return exited;
@@ -4259,6 +4287,38 @@ private void LogBulkActivity(string category, string message)
             if (!_bulkWorkerMode && string.IsNullOrWhiteSpace(_workerPlanPath)) _ = LoadGlobalRarityAsync(appId);
             // The workers fetch live stats inside their write operation.
             if (_bulkWorkerMode || !string.IsNullOrWhiteSpace(_workerPlanPath)) return true;
+
+            try
+            {
+                ulong account = ReadGameAccount();
+                string accountKey = account.ToString(CultureInfo.InvariantCulture);
+                var settings = _asfIntegration.Load();
+                if (account > 0 && settings.Bindings.ContainsKey(accountKey))
+                {
+                    bool? botUsingSteam = await _asfIntegration.IsBotUsingSteamAsync(settings, accountKey, _asfLifetime.Token);
+                    if (botUsingSteam != false)
+                    {
+                        _showSchemaMissingWarning = _schemaMissing;
+                        _statusText = $"AppID {appId} • {_activeGameName} • " + (botUsingSteam == true
+                            ? "ASF использует Steam; показаны последние подтверждённые данные"
+                            : "текущая статистика недоступна: состояние Steam не подтверждено");
+                        SendState();
+                        SendAchievements();
+                        SendTimeline();
+                        return true;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                App.LogError("CheckAsfBeforeAchievementPreview", ex);
+                _statusText = $"AppID {appId} • {_activeGameName} • текущая статистика недоступна";
+                SendState();
+                SendAchievements();
+                SendTimeline();
+                return true;
+            }
+
             App.LogSteamDiagnostic(appId, "open-game-route-live-stats");
             return await RunGameOperationAsync(() => Task.FromResult(true));
         }
@@ -4653,15 +4713,41 @@ private void LogBulkActivity(string category, string message)
                         catch { }
                     }
 
-                    item.StatusText = "Закрыто";
-                    item.StatusKind = "locked";
+                    item.HasConfirmedState = false;
+                    item.IsAlreadyUnlocked = false;
+                    item.StatusText = "Состояние недоступно";
+                    item.StatusKind = "unknown";
                     _allItems.Add(item);
                 }
                 _schemaMissing = parsed.Count == 0;
+                ApplyCachedAchievementStates(appId);
             }
             catch (Exception ex)
             {
                 App.LogError("LoadAchievementsFromSchema", ex);
+            }
+        }
+
+        private void ApplyCachedAchievementStates(uint appId)
+        {
+            var game = _library.FirstOrDefault(entry => entry.AppId == appId);
+            if (game?.AchievementStates == null || game.AchievementStates.Count == 0)
+                return;
+
+            foreach (var item in _allItems)
+            {
+                bool unlocked;
+                if (!game.AchievementStates.TryGetValue(item.Id, out unlocked))
+                {
+                    var state = game.AchievementStates.FirstOrDefault(pair =>
+                        string.Equals(pair.Key, item.Id, StringComparison.OrdinalIgnoreCase));
+                    if (state.Key == null) continue;
+                    unlocked = state.Value;
+                }
+                item.HasConfirmedState = true;
+                item.IsAlreadyUnlocked = unlocked;
+                item.StatusText = unlocked ? "Открыто" : "Закрыто";
+                item.StatusKind = unlocked ? "unlocked" : "locked";
             }
         }
 
@@ -5163,8 +5249,11 @@ private void LogBulkActivity(string category, string message)
             var game = _library.FirstOrDefault(entry => entry.AppId == appId);
             if (game == null || _schemaMissing) return;
             game.AchievementsTotal = _allItems.Count;
-            game.AchievementsUnlocked = _allItems.Count(item => item.IsAlreadyUnlocked);
-            game.AchievementStatsReliable = true;
+            var known = _allItems.Where(item => item.HasConfirmedState).ToList();
+            game.AchievementsUnlocked = known.Count(item => item.IsAlreadyUnlocked);
+            game.AchievementStatsReliable = known.Count == _allItems.Count;
+            game.AchievementStates = known.ToDictionary(item => item.Id, item => item.IsAlreadyUnlocked,
+                StringComparer.OrdinalIgnoreCase);
             game.AchievementStatsUpdatedAt = DateTime.UtcNow;
             SaveLibraryCache();
             SendLibrary();

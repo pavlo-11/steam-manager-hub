@@ -630,6 +630,7 @@
   const EN_BACKEND_TEXT = {
     'Открыто': 'Unlocked',
     'Закрыто': 'Locked',
+    'Состояние недоступно': 'State unavailable',
     'pending': 'Pending',
     'running': 'Running',
     'completed': 'Completed',
@@ -1230,8 +1231,12 @@
   }
 
   function statusBadgeHtml(kind, text) {
-    const map = { unlocked: 'green', queued: 'blue', countdown: 'amber', error: 'red', locked: 'slate' };
+    const map = { unlocked: 'green', queued: 'blue', countdown: 'amber', error: 'red', locked: 'slate', unknown: 'amber' };
     return `<span class="badge ${map[kind] || 'slate'}">${esc(localizeBackendText(text))}</span>`;
+  }
+
+  function achievementStateKnown(item) {
+    return item && item.stateKnown !== false && item.isUnlocked != null;
   }
 
   function renderAchievements(payload) {
@@ -1269,8 +1274,9 @@
     const dict = currentDict();
 
     const visible = state.achievements.filter(x => {
-      if (state.achFilter === 'locked' && x.isUnlocked) return false;
-      if (state.achFilter === 'unlocked' && !x.isUnlocked) return false;
+      const known = achievementStateKnown(x);
+      if (state.achFilter === 'locked' && (!known || x.isUnlocked)) return false;
+      if (state.achFilter === 'unlocked' && (!known || !x.isUnlocked)) return false;
       if (state.achFilter === 'hidden' && !x.isHidden) return false;
       if (q) {
         const masked = x.isHidden && !x.isUnlocked && maskGlobal && !x.isSpoilerRevealed;
@@ -1282,12 +1288,14 @@
 
     $('ach-empty').hidden = visible.length > 0;
     tbody.innerHTML = visible.map(x => {
+      const known = achievementStateKnown(x);
+      const unlocked = known && x.isUnlocked;
       const masked = x.isHidden && !x.isUnlocked && maskGlobal && !x.isSpoilerRevealed;
-      const hash = x.isUnlocked ? (x.iconUnlockedHash || x.iconLockedHash) : (x.iconLockedHash || x.iconUnlockedHash);
+      const hash = unlocked ? (x.iconUnlockedHash || x.iconLockedHash) : (x.iconLockedHash || x.iconUnlockedHash);
       const imgUrl = !masked ? achIconUrl(state.achAppId, hash) : '';
       const rarity = x.globalPercent != null ? `<span class="badge blue">${Number(x.globalPercent).toFixed(1)}%</span>` : '';
       const hidBadge = x.isHidden ? `<span class="badge amber">${esc(dict.hiddenBadge)}</span>` : '';
-      const eyeBtn = (x.isHidden && !x.isUnlocked && maskGlobal)
+      const eyeBtn = (x.isHidden && !unlocked && maskGlobal)
         ? `<button class="eye-btn" type="button" data-eye="${esc(x.apiName)}">${x.isSpoilerRevealed ? esc(dict.spoilerHide) : esc(dict.spoilerShow)}</button>` : '';
       const safeId = esc(x.apiName);
       const delayValue = state.timeInputDrafts.get(`delay:${x.apiName}`) ?? x.delayText ?? '00:15';
@@ -1295,14 +1303,14 @@
       const delayInvalid = !isValidDelay(delayValue);
       const exactInvalid = !isValidExactTime(exactValue);
 
-      return `<tr class="${x.isUnlocked ? 'is-unlocked' : ''}" data-api="${safeId}">` +
-        `<td class="col-chk"><input type="checkbox" data-chk="${safeId}" ${x.isSelected ? 'checked' : ''}></td>` +
+      return `<tr class="${unlocked ? 'is-unlocked' : ''}" data-api="${safeId}">` +
+        `<td class="col-chk"><input type="checkbox" data-chk="${safeId}" ${x.isSelected ? 'checked' : ''} ${!known || unlocked ? 'disabled' : ''}></td>` +
         `<td class="col-idx" data-cell="q">${esc(x.queueOrder || '—')}</td>` +
         `<td class="col-icon"><div class="ach-icon-box" data-cell="icon">${imgUrl ? `<img loading="lazy" src="${imgUrl}" alt="">` : (masked ? '<span>?</span>' : '')}</div></td>` +
         `<td><div class="ach-title-line"><strong>${esc(masked ? dict.hiddenAchievementTitle : x.name)}</strong>${rarity}${hidBadge}${eyeBtn}</div>` +
         `<div class="ach-desc">${esc(masked ? dict.spoilerHelp : (x.description || x.apiName))}</div></td>` +
-        `<td class="col-delay"><input class="tbl-input" type="text" inputmode="text" autocomplete="off" data-delay="${safeId}" aria-invalid="${delayInvalid}" value="${esc(delayValue)}" placeholder="${esc(dict.schedulerDelayPlaceholder)}" title="${esc(dict.schedulerDelayHelp)}" ${x.isUnlocked ? 'disabled' : ''}></td>` +
-        `<td class="col-exact"><input class="tbl-input" type="text" inputmode="text" autocomplete="off" data-exact="${safeId}" aria-invalid="${exactInvalid}" value="${esc(exactValue)}" placeholder="${esc(dict.schedulerExactPlaceholder)}" title="${esc(dict.schedulerExactHelp)}" ${x.isUnlocked ? 'disabled' : ''}></td>` +
+        `<td class="col-delay"><input class="tbl-input" type="text" inputmode="text" autocomplete="off" data-delay="${safeId}" aria-invalid="${delayInvalid}" value="${esc(delayValue)}" placeholder="${esc(dict.schedulerDelayPlaceholder)}" title="${esc(dict.schedulerDelayHelp)}" ${!known || unlocked ? 'disabled' : ''}></td>` +
+        `<td class="col-exact"><input class="tbl-input" type="text" inputmode="text" autocomplete="off" data-exact="${safeId}" aria-invalid="${exactInvalid}" value="${esc(exactValue)}" placeholder="${esc(dict.schedulerExactPlaceholder)}" title="${esc(dict.schedulerExactHelp)}" ${!known || unlocked ? 'disabled' : ''}></td>` +
         `<td class="col-move"><div class="move-btns"><button class="icon-btn" type="button" data-move="${safeId}" data-dir="-1">↑</button><button class="icon-btn" type="button" data-move="${safeId}" data-dir="1">↓</button></div></td>` +
         `<td class="col-status" data-cell="status">${statusBadgeHtml(x.statusKind, x.status)}</td></tr>`;
     }).join('');
@@ -1323,13 +1331,16 @@
 
   function updateAchCounters() {
     const total = state.achievements.length;
-    const unlocked = state.achievements.filter(x => x.isUnlocked).length;
+    const knownItems = state.achievements.filter(achievementStateKnown);
+    const unlocked = knownItems.filter(x => x.isUnlocked).length;
+    const unknown = total - knownItems.length;
     const hidden = state.achievements.filter(x => x.isHidden).length;
     $('ach-stat-total').textContent = total;
     $('ach-stat-unlocked').textContent = unlocked;
-    $('ach-stat-locked').textContent = total - unlocked;
+    $('ach-stat-locked').textContent = unknown ? `${knownItems.length - unlocked} + ?` : total - unlocked;
     $('ach-stat-hidden').textContent = hidden;
-    $('ach-game-prog-bar').style.width = total > 0 ? `${(unlocked / total * 100).toFixed(1)}%` : '0%';
+    $('ach-game-prog-bar').style.width = total > 0 && unknown === 0 ? `${(unlocked / total * 100).toFixed(1)}%` : '0%';
+    $('ach-game-prog-bar').title = unknown ? `${unknown} ${currentDict().achievementsUnavailable || 'achievement states unavailable'}` : '';
   }
 
   function applyTimelineDelta(data) {
@@ -1348,7 +1359,8 @@
       const tr = tbody.querySelector(`tr[data-api="${CSS.escape(a.apiName)}"]`);
       if (!tr) return;
       const chk = tr.querySelector('[data-chk]');
-      if (chk) chk.checked = Boolean(r.isSelected);
+      const known = achievementStateKnown(a);
+      if (chk) { chk.checked = Boolean(r.isSelected); chk.disabled = !known || Boolean(a.isUnlocked); }
       const q = tr.querySelector('[data-cell="q"]');
       if (q) q.textContent = r.queueOrder || '—';
       const st = tr.querySelector('[data-cell="status"]');
@@ -1361,6 +1373,7 @@
         && delayDraftSeconds === serverDelaySeconds)
         state.timeInputDrafts.delete(delayKey);
       const d = tr.querySelector('[data-delay]');
+      if (d) d.disabled = !known || Boolean(a.isUnlocked);
       if (d && document.activeElement !== d && !state.timeInputDrafts.has(delayKey))
         d.value = r.delayText || '00:15';
 
@@ -1372,6 +1385,7 @@
         && exactDraftSeconds === serverExactSeconds)
         state.timeInputDrafts.delete(exactKey);
       const ex = tr.querySelector('[data-exact]');
+      if (ex) ex.disabled = !known || Boolean(a.isUnlocked);
       if (ex && document.activeElement !== ex && !state.timeInputDrafts.has(exactKey))
         ex.value = r.exactTime || '';
     });
@@ -1382,17 +1396,19 @@
     if (!a) return;
     const spoilerChanged = a.isSpoilerRevealed !== data.isSpoilerRevealed;
     a.status = data.status; a.statusKind = data.statusKind;
-    a.isUnlocked = data.isUnlocked; a.isSelected = data.isSelected;
+    a.isUnlocked = data.isUnlocked; a.stateKnown = data.stateKnown; a.isSelected = data.isSelected;
     a.isSpoilerRevealed = data.isSpoilerRevealed;
     updateAchCounters();
     if (spoilerChanged) { renderAchievements(); return; }
     const tr = $('ach-tbody').querySelector(`tr[data-api="${CSS.escape(data.apiName)}"]`);
     if (!tr) return;
-    tr.classList.toggle('is-unlocked', Boolean(a.isUnlocked));
+    const known = achievementStateKnown(a);
+    tr.classList.toggle('is-unlocked', known && Boolean(a.isUnlocked));
     const st = tr.querySelector('[data-cell="status"]');
     if (st) st.innerHTML = statusBadgeHtml(a.statusKind, a.status);
     const chk = tr.querySelector('[data-chk]');
-    if (chk) chk.checked = Boolean(a.isSelected);
+    if (chk) { chk.checked = Boolean(a.isSelected); chk.disabled = !known || Boolean(a.isUnlocked); }
+    tr.querySelectorAll('[data-delay], [data-exact]').forEach(input => { input.disabled = !known || Boolean(a.isUnlocked); });
   }
 
   function renderChain() {
