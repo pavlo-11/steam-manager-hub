@@ -450,6 +450,13 @@ namespace SamModernScheduler1111
             finally { reservation?.Dispose(); }
         }
 
+        internal enum GameSteamRoute { Independent, HandoffRequired, HandoffUnknown }
+
+        internal static GameSteamRoute ResolveGameSteamRoute(bool asfProcessRunning, bool asfEnabledForAccount, bool? botUsingSteam) =>
+            !asfProcessRunning ? GameSteamRoute.Independent :
+            asfEnabledForAccount || botUsingSteam == true ? GameSteamRoute.HandoffRequired :
+            botUsingSteam == false ? GameSteamRoute.Independent : GameSteamRoute.HandoffUnknown;
+
         internal static bool RequiresAsfHandoff(Settings settings, string account) =>
             settings != null && settings.Enabled && settings.Bindings.ContainsKey(account);
 
@@ -1144,6 +1151,7 @@ namespace SamModernScheduler1111
             public long Observed { get; set; }
             public long? Since { get; set; }
             public long? FarmWaitSince { get; set; }
+            public bool AfterSamHandoff { get; set; }
         }
 
         private string ActivityViewPath => Path.Combine(root, "steam-activity.json");
@@ -1201,12 +1209,15 @@ namespace SamModernScheduler1111
             bool pendingFarm = kind == "occupied" || kind == "preparing";
             bool timed = pendingFarm || kind == "toSam" || kind == "toAsf";
             bool sameAccount = previous?.Account == account && previous != null;
+            bool afterSamHandoff = kind == "toAsf" || pendingFarm && sameAccount &&
+                (previous.AfterSamHandoff || previous.Kind == "toAsf");
             return new ActivityView
             {
                 Account = account, Kind = kind, Observed = observed,
                 Since = timed ? (sameAccount && previous.Kind == kind ? previous.Since ?? observed : observed) : (long?)null,
                 // Cancel the same start if the release and preparation snapshots straddle a click.
-                FarmWaitSince = pendingFarm ? (sameAccount ? previous.FarmWaitSince ?? observed : observed) : (long?)null
+                FarmWaitSince = pendingFarm ? (sameAccount ? previous.FarmWaitSince ?? observed : observed) : (long?)null,
+                AfterSamHandoff = afterSamHandoff
             };
         }
 

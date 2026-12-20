@@ -1711,7 +1711,15 @@
     const title = $('steam-activity');
     if (title.textContent !== label[english ? 1 : 0] + counter) title.textContent = label[english ? 1 : 0] + counter;
     const detail = $('steam-activity-detail');
-    detail.textContent = label[english ? 3 : 2];
+    detail.textContent = kind === 'preparing'
+      ? current.AfterSamHandoff
+        ? (english
+          ? 'After SAM releases the Steam session, ASF may wait for LoggedInElsewhere recovery (60 seconds by default). This is ASF’s configured safeguard.'
+          : 'После освобождения Steam-сессии SAM ASF может ждать восстановления после LoggedInElsewhere (по умолчанию 60 секунд). Это штатная настройка ASF.')
+        : (english
+          ? 'ASF is preparing its card queue. The time depends on Steam and is not a fixed SAM delay. Farming starts automatically.'
+          : 'ASF подготавливает очередь карточек. Время зависит от Steam; это не фиксированная задержка SAM. Фарм начнётся автоматически.')
+      : label[english ? 3 : 2];
     detail.hidden = !detail.textContent;
     const cancel = $('steam-activity-cancel');
     cancel.hidden = kind !== current.Kind || !steamActivity.canCancel;
@@ -1730,8 +1738,13 @@
     else if (current.Kind === 'toSam') send('cancelSteamWait');
     renderSteamActivity();
   };
-  setInterval(() => renderSteamActivity(), 1000);
-  setInterval(() => renderAsfLiveStatus(), 1000);
+  function updateElapsedStatus() {
+    renderSteamActivity();
+    renderAsfLiveStatus();
+    const now = Date.now();
+    window.setTimeout(updateElapsedStatus, Math.max(25, 1000 - (now % 1000)));
+  }
+  updateElapsedStatus();
 
   function farmStartPending() {
     const view = steamActivity?.view;

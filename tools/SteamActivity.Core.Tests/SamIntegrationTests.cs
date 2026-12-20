@@ -202,6 +202,7 @@ namespace Sam.SteamActivity.Tests
                 var preparing = Project(3000, occupied);
                 Assert(preparing.Kind == "preparing" && preparing.Since == 3000 && preparing.FarmWaitSince == occupied.FarmWaitSince,
                     "phase and cancellation clocks were not separated");
+                Assert(!preparing.AfterSamHandoff, "ordinary preparation was marked as a session handoff");
                 preparing = Project(78000, preparing);
                 Assert(preparing.Since == 3000, "preparation reset or timed out");
                 service.PublishActivity(preparing);
@@ -213,6 +214,36 @@ namespace Sam.SteamActivity.Tests
                     "confirmed farming did not clear pending state");
                 bot.Available = false;
                 Assert(Project(80000, preparing).Kind == "error", "IPC loss retained preparation");
+            }));
+
+            Run("ASF preparation identifies the post-SAM Steam cooldown", () => WithSettings((service, directory) =>
+            {
+                var bot = new AsfIntegration.AuthPrompt { Available = true, Ipc = "Success", Steam = "Connected",
+                    Farm = "Idle", KeepRunning = true, PreparingFarm = true, IsPlayingPossible = true };
+                var handoff = AsfIntegration.BuildActivity("12345", bot, true, true, true, false,
+                    "toAsf", 1000, null);
+                var preparing = AsfIntegration.BuildActivity("12345", bot, true, true, true, false,
+                    null, 2000, handoff);
+                Assert(preparing.Kind == "preparing" && preparing.AfterSamHandoff,
+                    "SAM-to-ASF preparation did not retain the handoff marker");
+                Assert(!AsfIntegration.BuildActivity("12345", bot, true, true, true, false,
+                    null, 3000, null).AfterSamHandoff, "normal ASF preparation received the cooldown label");
+            }));
+
+            Run("achievement stats remain independent when ASF is absent or not bound", () => WithSettings((service, directory) =>
+            {
+                var settings = service.Load();
+                Assert(AsfIntegration.ResolveGameSteamRoute(false, false, null) == AsfIntegration.GameSteamRoute.Independent,
+                    "missing ASF was treated as a Steam conflict");
+                Assert(AsfIntegration.ResolveGameSteamRoute(true, false, false) == AsfIntegration.GameSteamRoute.Independent,
+                    "disconnected unconfigured ASF blocked the SAM session");
+                Assert(AsfIntegration.ResolveGameSteamRoute(true, false, true) == AsfIntegration.GameSteamRoute.HandoffRequired,
+                    "confirmed active ASF session did not require handoff");
+                Assert(AsfIntegration.ResolveGameSteamRoute(true, true, false) == AsfIntegration.GameSteamRoute.HandoffRequired,
+                    "enabled ASF handoff lost its existing coordinator protection");
+                Assert(AsfIntegration.ResolveGameSteamRoute(true, false, null) == AsfIntegration.GameSteamRoute.HandoffUnknown,
+                    "unknown active ASF session was treated as free");
+                Assert(!AsfIntegration.RequiresAsfHandoff(settings, "12345"), "fresh installation unexpectedly requires ASF");
             }));
 
             Run("Preparing ASF suppresses Start twice and the existing cancel stops the bot", () => WithSettings((service, directory) =>
