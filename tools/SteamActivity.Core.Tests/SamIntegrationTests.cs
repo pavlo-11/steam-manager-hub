@@ -13,6 +13,29 @@ namespace Sam.SteamActivity.Tests
     {
         private static void SamIntegrationTests()
         {
+            Run("farm dashboard shows live queue only for the matching Steam account", () => WithSettings((service, directory) =>
+            {
+                var settings = new AsfIntegration.Settings { Enabled = true };
+                settings.Bindings.Add("12345", "BotA");
+                const string body = "{\"Success\":true,\"Result\":{\"BotA\":{\"SteamID\":\"12345\",\"IsConnectedAndLoggedOn\":true," +
+                    "\"CardsFarmer\":{\"NowFarming\":true,\"Paused\":false,\"CurrentGamesFarming\":[{\"AppID\":10,\"CardsRemaining\":2}]," +
+                    "\"GamesToFarm\":[{\"AppID\":10,\"CardsRemaining\":2,\"HoursPlayed\":1.5},{}],\"TimeRemaining\":\"00:25:00\"}}}}";
+                using (var bridge = new AsfIntegration(directory, _ => new AsfIpcReadClient(new Uri(settings.Address), null,
+                    TimeSpan.FromSeconds(1), new StopHandler(request => new HttpResponseMessage(HttpStatusCode.OK)
+                    { Content = new StringContent(body) }))))
+                {
+                    var matching = bridge.GetAuthPromptAsync(settings, "12345", CancellationToken.None).GetAwaiter().GetResult();
+                    Assert(matching.Farm == "Farming" && matching.CurrentGamesFarming.Single().CardsRemaining == 2 &&
+                        matching.GamesToFarm[0].HoursPlayed == 1.5f && matching.GamesToFarm[1] == null &&
+                        matching.EstimatedFarmSeconds == 1500, "queue data or unknown value was lost");
+                    settings.Bindings.Clear();
+                    settings.Bindings.Add("99999", "BotA");
+                    var foreign = bridge.GetAuthPromptAsync(settings, "99999", CancellationToken.None).GetAwaiter().GetResult();
+                    Assert(foreign.Available && foreign.GamesToFarm == null && foreign.CurrentGamesFarming == null &&
+                        foreign.EstimatedFarmSeconds == null, "foreign queue leaked or IPC status changed");
+                }
+            }));
+
             Run("managed ASF refuses enabled configs without changing them", () => WithSettings((service, directory) =>
             {
                 string path = Path.Combine(directory, "BotA.json");

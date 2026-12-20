@@ -680,6 +680,31 @@ kbd { background: var(--inset); border: 1px solid var(--border-hover); border-ra
 .asf-status[data-tone="error"] { border-color: #e87979; }
 .asf-panel { margin-bottom: 14px; padding: 20px; }
 .asf-panel-heading { justify-content: flex-start; margin-bottom: 16px; }
+.asf-overview { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+.asf-metric { display: grid; align-content: start; gap: 7px; padding: 16px; }
+.asf-metric span, .asf-metric small, .farm-empty, .farm-game small, #farm-queue-count { color: var(--text-sec); }
+.asf-metric strong { font-size: clamp(1.35rem, 3vw, 2rem); font-variant-numeric: tabular-nums; }
+.asf-current .asf-panel-heading, .asf-panel:has(#farm-queue) .asf-panel-heading { justify-content: space-between; }
+.asf-current .asf-action-grid { margin-top: 16px; }
+.farm-filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.farm-filters [aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.farm-game { display: grid; grid-template-columns: 108px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 12px 0; border-top: 1px solid var(--border); }
+.farm-game-art { aspect-ratio: 460 / 215; overflow: hidden; border-radius: 9px; background: var(--inset); }
+.farm-game-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.farm-game strong { display: block; overflow-wrap: anywhere; }
+.farm-game small { display: block; margin-top: 4px; }
+.farm-game small:empty { display: none; }
+.farm-game-phase { font-size: .8rem; color: var(--text-sec); }
+.farm-game-phase[data-farming="true"], #farm-current-state[data-farming="true"] { color: var(--green); }
+.farm-stop:not(:disabled) { color: #f87171; }
+.farm-empty { margin: 0; padding: 12px 0; }
+@media (max-width: 860px) {
+  .asf-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 500px) {
+  .farm-game { grid-template-columns: 82px minmax(0, 1fr); gap: 8px 12px; }
+  .farm-game-phase { grid-column: 2; }
+}
 .asf-name-field { max-width: 420px; margin-bottom: 14px; }
 .asf-create-fields, .asf-settings-fields { display: grid; gap: 12px; }
 .asf-create-fields[hidden] { display: none; }

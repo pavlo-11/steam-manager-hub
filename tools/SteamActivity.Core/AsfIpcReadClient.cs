@@ -180,9 +180,44 @@ namespace Sam.SteamActivity
             ulong? parsedSteamId = TryUInt64(bot.SteamID, out steamId) && steamId != 0 ? (ulong?)steamId : null;
             int requiredInput;
             int? parsedRequiredInput = TryInt32(bot.RequiredInput, out requiredInput) ? (int?)requiredInput : null;
+            long? estimatedSeconds = TimeSpan.TryParseExact(f?.TimeRemaining as string, "c", CultureInfo.InvariantCulture,
+                out TimeSpan remaining) && remaining >= TimeSpan.Zero ? (long?)remaining.TotalSeconds : null;
             return new BotSnapshot { BotName = name, SteamId = parsedSteamId, RequiredInput = parsedRequiredInput,
                 SteamConnection = connection, Farm = farm, KeepRunning = bot.KeepRunning as bool?,
-                IsPlayingPossible = bot.IsPlayingPossible as bool?, GamesToFarmCount = f?.GamesToFarm?.Count };
+                IsPlayingPossible = bot.IsPlayingPossible as bool?, GamesToFarmCount = f?.GamesToFarm?.Count,
+                GamesToFarm = MapGames(f?.GamesToFarm), CurrentGamesFarming = MapGames(f?.CurrentGamesFarming),
+                EstimatedFarmSeconds = estimatedSeconds };
+        }
+
+        private static List<FarmingGameSnapshot> MapGames(List<object> games)
+        {
+            if (games == null) return null;
+            var result = new List<FarmingGameSnapshot>(games.Count);
+            foreach (object entry in games)
+            {
+                if (!(entry is Dictionary<string, object> game) ||
+                    !game.TryGetValue("AppID", out object appId) || !TryUInt64(appId, out ulong id) ||
+                    id == 0 || id > uint.MaxValue)
+                {
+                    // Retain the gap so a partial response is never presented as a complete count.
+                    result.Add(null);
+                    continue;
+                }
+                game.TryGetValue("GameName", out object name);
+                game.TryGetValue("CardsRemaining", out object cards);
+                game.TryGetValue("HoursPlayed", out object hours);
+                result.Add(new FarmingGameSnapshot
+                {
+                    AppID = (uint)id,
+                    GameName = name as string,
+                    CardsRemaining = cards != null && ushort.TryParse(Convert.ToString(cards, CultureInfo.InvariantCulture),
+                        NumberStyles.None, CultureInfo.InvariantCulture, out ushort count) ? count : (ushort?)null,
+                    HoursPlayed = float.TryParse(Convert.ToString(hours, CultureInfo.InvariantCulture),
+                        NumberStyles.Float, CultureInfo.InvariantCulture, out float played) &&
+                        played >= 0 && !float.IsInfinity(played) ? played : (float?)null
+                });
+            }
+            return result;
         }
         private static bool TryUInt64(object value, out ulong result)
         {
@@ -203,6 +238,13 @@ namespace Sam.SteamActivity
 
         private sealed class ApiEnvelope { public object Success { get; set; } public Dictionary<string, BotDto> Result { get; set; } }
         private sealed class BotDto { public object SteamID { get; set; } public object RequiredInput { get; set; } public object KeepRunning { get; set; } public object IsPlayingPossible { get; set; } public object IsConnectedAndLoggedOn { get; set; } public FarmerDto CardsFarmer { get; set; } }
-        private sealed class FarmerDto { public object NowFarming { get; set; } public object Paused { get; set; } public List<object> CurrentGamesFarming { get; set; } public List<object> GamesToFarm { get; set; } }
+        private sealed class FarmerDto
+        {
+            public object NowFarming { get; set; }
+            public object Paused { get; set; }
+            public List<object> CurrentGamesFarming { get; set; }
+            public List<object> GamesToFarm { get; set; }
+            public object TimeRemaining { get; set; }
+        }
     }
 }

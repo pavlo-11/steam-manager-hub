@@ -1168,6 +1168,9 @@ namespace SamModernScheduler1111
             public string Farm { get; set; }
             public bool? IsPlayingPossible { get; set; }
             public bool PreparingFarm { get; set; }
+            public List<FarmingGameSnapshot> GamesToFarm { get; set; }
+            public List<FarmingGameSnapshot> CurrentGamesFarming { get; set; }
+            public long? EstimatedFarmSeconds { get; set; }
             public bool? KeepRunning { get; set; }
             public bool Stopped { get; set; }
             public bool CanStart { get; set; }
@@ -1342,6 +1345,13 @@ namespace SamModernScheduler1111
                 finally { backgroundProbe.Release(); }
                 if (isCurrent != null && !isCurrent()) return null;
                 var prompt = ObserveAuthPrompt(settings, bot, read.Snapshot);
+                if (read.Snapshot?.SteamConnection == SteamConnectionState.Connected &&
+                    ulong.TryParse(key, out ulong expectedAccount) && read.Snapshot.SteamId == expectedAccount)
+                {
+                    prompt.GamesToFarm = read.Snapshot.GamesToFarm;
+                    prompt.CurrentGamesFarming = read.Snapshot.CurrentGamesFarming;
+                    prompt.EstimatedFarmSeconds = read.Snapshot.EstimatedFarmSeconds;
+                }
                 prompt.Ipc = read.Status + (read.HttpStatusCode >= 400 ? " (HTTP " + read.HttpStatusCode + ")" : "");
                 if (!prompt.Available)
                 {

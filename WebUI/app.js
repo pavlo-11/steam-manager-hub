@@ -33,7 +33,27 @@
       bulkDisclaimer: 'В отдельных играх могут действовать собственные системы защиты, серверные проверки и правила разработчиков. Также сторонние сервисы статистики достижений могут ограничивать участие в рейтингах.\n\nИспользуйте функцию осознанно. SAM не гарантирует отсутствие санкций со стороны Valve или разработчиков игр.',
       bulkNotificationTip: 'Рекомендация: отключите уведомления о получении достижений в Steam перед массовой обработкой.',
       bulkNotificationHowTo: 'Как это сделать',
-      asfTitle: 'Фарм карточек',
+      asfTitle: 'Центр активности',
+      farmCardsLeft: 'Осталось карточек',
+      farmElapsed: 'Время фарма',
+      farmSinceObserved: 'С момента обнаружения в SAM',
+      farmActiveGames: 'Игр в процессе',
+      farmEstimate: 'До конца очереди',
+      farmEstimateHint: 'Оценка ASF',
+      farmCurrent: 'Текущая активность',
+      farmQueue: 'Очередь игр',
+      farmAll: 'Все',
+      farmInProgress: 'В процессе',
+      farmWaiting: 'В ожидании',
+      farmUnavailable: 'Данные очереди пока недоступны. Проверьте подключение бота к Steam.',
+      farmNoGames: 'В этой категории нет игр.',
+      farmNoCurrent: 'Сейчас ASF не фармит игры.',
+      farmConnected: 'Steam подключён',
+      farmActive: 'Фарм активен',
+      farmPaused: 'На паузе',
+      farmCardsCount: 'Карточек осталось: {0}',
+      farmGamesCount: 'Игр: {0}',
+      farmPlaytime: 'Время игры в Steam: {0} ч.',
       asfIntro: 'Настройте ASF один раз, затем запускайте его и управляйте ботом отсюда.',
       asfStepConnect: 'Подключение', asfStepConnectHelp: 'Технические параметры заполнены автоматически. Укажите имя бота и сохраните настройки.',
       asfTechnical: 'Дополнительные настройки ASF', asfFarmTitle: 'Выберите режим',
@@ -323,7 +343,27 @@
       bulkDisclaimer: 'Some games may have their own protection systems, server checks, and developer rules. Third-party achievement statistics services may also restrict leaderboard participation.\n\nUse this feature with care. SAM cannot guarantee that Valve or game developers will not impose sanctions.',
       bulkNotificationTip: 'Recommendation: turn off Steam achievement notifications before bulk processing.',
       bulkNotificationHowTo: 'How to do this',
-      asfTitle: 'Card Farming',
+      asfTitle: 'Activity Center',
+      farmCardsLeft: 'Cards remaining',
+      farmElapsed: 'Farming time',
+      farmSinceObserved: 'Since detected in SAM',
+      farmActiveGames: 'Games in progress',
+      farmEstimate: 'Estimated time left',
+      farmEstimateHint: 'ASF estimate',
+      farmCurrent: 'Current activity',
+      farmQueue: 'Game queue',
+      farmAll: 'All',
+      farmInProgress: 'In progress',
+      farmWaiting: 'Waiting',
+      farmUnavailable: 'Queue data is unavailable. Check the bot’s Steam connection.',
+      farmNoGames: 'No games in this category.',
+      farmNoCurrent: 'ASF is not farming any games right now.',
+      farmConnected: 'Steam connected',
+      farmActive: 'Farming',
+      farmPaused: 'Paused',
+      farmCardsCount: 'Cards remaining: {0}',
+      farmGamesCount: 'Games: {0}',
+      farmPlaytime: 'Steam playtime: {0} h',
       asfIntro: 'Set up ASF once, then start it and manage the bot here.',
       asfStepConnect: 'Connection', asfStepConnectHelp: 'Technical settings are filled in automatically. Enter the bot name and save.',
       asfTechnical: 'Additional ASF settings', asfFarmTitle: 'Choose a mode',
@@ -992,7 +1032,10 @@
     document.querySelectorAll('.nav-btn[data-page]').forEach(b => b.classList.toggle('active', b.dataset.page === p));
     document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === `view-${p}`));
     $('main-scroll').scrollTop = 0;
-    if (p === 'asf') requestAsf('asfLoad');
+    if (p === 'asf') {
+      renderFarmDashboard();
+      requestAsf('asfLoad');
+    }
   }
 
   function applyI18n(lang) {
@@ -1130,6 +1173,7 @@
     renderSteamActivity();
     renderAsfAccount();
     renderAsfLiveStatus();
+    renderFarmDashboard();
     renderAsfStatus();
     updateAsfButtons();
     renderModalText();
@@ -1633,6 +1677,113 @@
   let asfRevision = 0;
   let asfDirty = false;
   let asfPrompt = null;
+  let farmFilter = 'all';
+  let farmDashboardSnapshot = null;
+  let farmObservedAt = null;
+
+  function farmDuration(seconds) {
+    const whole = Math.max(0, Math.floor(seconds));
+    return [Math.floor(whole / 3600), Math.floor(whole / 60) % 60, whole % 60]
+      .map(value => String(value).padStart(2, '0')).join(':');
+  }
+
+  function renderFarmClock() {
+    $('farm-elapsed').textContent = farmObservedAt === null ||
+      Date.now() - farmDashboardSnapshot.received > 12000
+      ? '—' : farmDuration((Date.now() - farmObservedAt) / 1000);
+  }
+
+  function renderFarmDashboard() {
+    const dict = currentDict();
+    const data = farmDashboardSnapshot;
+    const fresh = data && data.key === (state.shell.steamId || '') && Date.now() - data.received <= 12000;
+    const prompt = fresh ? data.snapshot : null;
+    const farming = prompt?.Steam === 'Connected' && prompt.Farm === 'Farming';
+    const active = new Map((farming ? prompt.CurrentGamesFarming || [] : [])
+      .filter(game => game?.AppID > 0).map(game => [game.AppID, game]));
+    const queue = new Map(active);
+    for (const game of prompt?.GamesToFarm || []) {
+      if (game?.AppID > 0 && !queue.has(game.AppID)) queue.set(game.AppID, game);
+    }
+    const queueKnown = Array.isArray(prompt?.GamesToFarm) && prompt.GamesToFarm.every(game => game?.AppID > 0);
+    const countKnown = queueKnown && (!farming || (Array.isArray(prompt.CurrentGamesFarming) &&
+      prompt.CurrentGamesFarming.every(game => game?.AppID > 0))) &&
+      [...queue.values()].every(game => Number.isInteger(game.CardsRemaining));
+    const number = value => value.toLocaleString(document.documentElement.lang);
+    $('farm-cards-left').textContent = countKnown ? number([...queue.values()]
+      .reduce((total, game) => total + game.CardsRemaining, 0)) : '—';
+    $('farm-game-count').textContent = queueKnown ? dict.farmGamesCount.replace('{0}', number(queue.size)) : '';
+    $('farm-active-count').textContent = prompt?.Steam === 'Connected' &&
+      Array.isArray(prompt.CurrentGamesFarming) && prompt.CurrentGamesFarming.every(game => game?.AppID > 0)
+      ? number(active.size) : '—';
+    $('farm-estimate').textContent = queueKnown && Number.isFinite(prompt.EstimatedFarmSeconds)
+      ? farmDuration(prompt.EstimatedFarmSeconds) : '—';
+    $('farm-current-state').textContent = farming ? dict.farmActive : prompt?.Farm === 'Paused' ? dict.farmPaused
+      : prompt?.Steam === 'Connected' ? dict.farmConnected : '—';
+    $('farm-current-state').dataset.farming = String(farming);
+    renderFarmClock();
+
+    function renderGames(id, games, empty) {
+      const list = $(id);
+      const signature = JSON.stringify([document.documentElement.lang, empty,
+        games.map(game => [game.AppID, game.GameName, game.CardsRemaining, game.HoursPlayed, active.has(game.AppID)])]);
+      if (list.dataset.rendered === signature) return;
+      list.dataset.rendered = signature;
+      if (!games.length) {
+        const message = document.createElement('p');
+        message.className = 'farm-empty';
+        message.textContent = empty;
+        list.replaceChildren(message);
+        return;
+      }
+      list.replaceChildren(...games.map(game => {
+        const row = document.createElement('article');
+        row.className = 'farm-game';
+        const art = document.createElement('div');
+        art.className = 'farm-game-art';
+        const cover = document.createElement('img');
+        cover.alt = '';
+        cover.loading = 'lazy';
+        cover.src = coverUrl(game.AppID);
+        cover.onerror = () => cover.remove();
+        art.append(cover);
+        const copy = document.createElement('div');
+        const name = document.createElement('strong');
+        name.textContent = game.GameName || 'AppID ' + game.AppID;
+        const stats = document.createElement('small');
+        stats.textContent = Number.isInteger(game.CardsRemaining)
+          ? dict.farmCardsCount.replace('{0}', number(game.CardsRemaining)) : '';
+        copy.append(name, stats);
+        if (Number.isFinite(game.HoursPlayed)) {
+          const hours = document.createElement('small');
+          hours.textContent = dict.farmPlaytime.replace('{0}', number(Math.round(game.HoursPlayed * 10) / 10));
+          copy.append(hours);
+        }
+        const phase = document.createElement('span');
+        phase.className = 'farm-game-phase';
+        phase.dataset.farming = String(active.has(game.AppID));
+        phase.textContent = active.has(game.AppID) ? dict.farmInProgress : dict.farmWaiting;
+        row.append(art, copy, phase);
+        return row;
+      }));
+    }
+
+    const shown = [...queue.values()].filter(game => farmFilter === 'all' ||
+      active.has(game.AppID) === (farmFilter === 'active'));
+    $('farm-queue-count').textContent = queueKnown ? dict.farmGamesCount.replace('{0}', number(shown.length)) : '';
+    renderGames('farm-current-games', [...active.values()],
+      prompt?.Steam === 'Connected' && !farming ? dict.farmNoCurrent : dict.farmUnavailable);
+    renderGames('farm-queue', shown, queueKnown ? dict.farmNoGames : dict.farmUnavailable);
+  }
+
+  $('farm-filters').onclick = event => {
+    const selected = event.target.closest('button[data-farm-filter]');
+    if (!selected) return;
+    farmFilter = selected.dataset.farmFilter;
+    $('farm-filters').querySelectorAll('button').forEach(button =>
+      button.setAttribute('aria-pressed', String(button === selected)));
+    renderFarmDashboard();
+  };
   function applyAsfAccount(key, bot, enabled) {
     const changedAccount = asfAccount !== key;
     if (changedAccount || asfBoundBot !== bot) asfPrompt = null;
@@ -1752,6 +1903,11 @@
   function updateElapsedStatus() {
     renderSteamActivity();
     renderAsfLiveStatus();
+    if (farmDashboardSnapshot && Date.now() - farmDashboardSnapshot.received > 12000) {
+      farmDashboardSnapshot = null;
+      farmObservedAt = null;
+      renderFarmDashboard();
+    } else renderFarmClock();
     const now = Date.now();
     window.setTimeout(updateElapsedStatus, Math.max(25, 1000 - (now % 1000)));
   }
@@ -2156,6 +2312,12 @@
         case 'steamActivity': renderSteamActivity(d.activity, d.canCancel); break;
         case 'asfSnapshot': {
           if (asfBusy || d.revision < asfRevision || d.key !== (state.shell.steamId || '')) break;
+          const now = Date.now();
+          const sameFarm = farmDashboardSnapshot?.key === d.key && farmDashboardSnapshot?.bot === d.bot;
+          farmObservedAt = d.snapshot.Steam === 'Connected' && d.snapshot.Farm === 'Farming'
+            ? (sameFarm ? farmObservedAt ?? now : now) : null;
+          farmDashboardSnapshot = { ...d, received: now };
+          if (state.page === 'asf') renderFarmDashboard();
           if (state.page !== 'asf' || asfDirty) break;
           asfRevision = d.revision;
           applyAsfAccount(d.key, d.bot, d.Enabled);
@@ -2251,6 +2413,9 @@
             renderBulkQueue();
           }
           if (changedSteamId && !d.isGameMode) {
+            farmDashboardSnapshot = null;
+            farmObservedAt = null;
+            renderFarmDashboard();
             applyAsfAccount(d.steamId || '', '', false);
             updateAsfButtons();
           }

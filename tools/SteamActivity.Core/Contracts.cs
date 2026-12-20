@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -19,10 +20,21 @@ namespace Sam.SteamActivity
         public bool? KeepRunning { get; set; }
         public bool? IsPlayingPossible { get; set; }
         public int? GamesToFarmCount { get; set; }
+        public List<FarmingGameSnapshot> GamesToFarm { get; set; }
+        public List<FarmingGameSnapshot> CurrentGamesFarming { get; set; }
+        public long? EstimatedFarmSeconds { get; set; }
         public bool IsPreparingToFarm => SteamConnection == SteamConnectionState.Connected &&
             Farm == FarmState.Idle && IsPlayingPossible == true && KeepRunning != false && GamesToFarmCount > 0;
         public FarmState Farm { get; set; }
         public SteamConnectionState SteamConnection { get; set; }
+    }
+
+    public sealed class FarmingGameSnapshot
+    {
+        public uint AppID { get; set; }
+        public string GameName { get; set; }
+        public ushort? CardsRemaining { get; set; }
+        public float? HoursPlayed { get; set; }
     }
 
     public enum BotReadStatus { Success, Timeout, Unavailable, HttpError, InvalidResponse, NotFound, Unknown }
