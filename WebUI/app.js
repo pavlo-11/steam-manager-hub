@@ -10,6 +10,14 @@
       gameTimeDevTitle: 'В разработке',
       gameTimeTitle: 'Игровое время', gameTimeWaitingSteam: 'Проверяем Steam…',
       gameTimeSingleLimit: 'Одна активная игра', gameTimeActive: 'Активная сессия',
+      gameTimeAdd: 'Добавить игры', gameTimeStopAll: 'Остановить все', gameTimeSessions: 'Игровые сессии',
+      gameTimeActiveCount: 'Активные игры', gameTimeOverallElapsed: 'Общее время сессии', gameTimeCompletedCount: 'Завершено за запуск',
+      gameTimeAddTitle: 'Добавить игры', gameTimeSortName: 'По названию', gameTimeSortPlaytime: 'По игровому времени',
+      gameTimeSelected: 'Выбрано:', gameTimeCommonSettings: 'Параметры выбранных игр', gameTimeCommonHint: 'Общие для этого запуска',
+      gameTimeByTime: 'По времени', gameTimeUntilGoal: 'До цели', gameTimeStartSelected: 'Запустить выбранные',
+      gameTimeStarting: 'Запускается…', gameTimeRunning: 'Активна', gameTimeAlreadyActive: 'Уже активна',
+      gameTimeIndividual: 'Индивидуально', gameTimeUseCommon: 'Общие параметры', gameTimePerGame: 'Для этой игры', gameTimeTargetMode: 'Цель Steam',
+      gameTimeShort1Hour: '1ч', gameTimeShort3Hours: '3ч', gameTimeShort8Hours: '8ч',
       gameTimeNew: 'Новая сессия', gameTimeChoose: 'Выбрать игру из библиотеки',
       gameTimeSearch: 'Поиск по библиотеке', gameTimeNoGames: 'Нет доступных игр в библиотеке.',
       gameTimePickerHint: 'Показаны первые 100 игр. Используйте поиск, чтобы найти остальные.',
@@ -397,6 +405,14 @@
       gameTimeDevTitle: 'In development',
       gameTimeTitle: 'Playtime', gameTimeWaitingSteam: 'Checking Steam…',
       gameTimeSingleLimit: 'One active game', gameTimeActive: 'Active session',
+      gameTimeAdd: 'Add games', gameTimeStopAll: 'Stop all', gameTimeSessions: 'Game sessions',
+      gameTimeActiveCount: 'Active games', gameTimeOverallElapsed: 'Overall session time', gameTimeCompletedCount: 'Completed this run',
+      gameTimeAddTitle: 'Add games', gameTimeSortName: 'By name', gameTimeSortPlaytime: 'By playtime',
+      gameTimeSelected: 'Selected:', gameTimeCommonSettings: 'Selected game settings', gameTimeCommonHint: 'Shared for this launch',
+      gameTimeByTime: 'By time', gameTimeUntilGoal: 'Until goal', gameTimeStartSelected: 'Start selected',
+      gameTimeStarting: 'Starting…', gameTimeRunning: 'Active', gameTimeAlreadyActive: 'Already active',
+      gameTimeIndividual: 'Per game', gameTimeUseCommon: 'Use shared settings', gameTimePerGame: 'This game', gameTimeTargetMode: 'Steam goal',
+      gameTimeShort1Hour: '1h', gameTimeShort3Hours: '3h', gameTimeShort8Hours: '8h',
       gameTimeNew: 'New session', gameTimeChoose: 'Choose a game from your library',
       gameTimeSearch: 'Search your library', gameTimeNoGames: 'No eligible library games.',
       gameTimePickerHint: 'Showing the first 100 games. Search to find the rest.',
@@ -1881,12 +1897,6 @@
     const nav = e.target.closest('[data-page]');
     if (nav) { setPage(nav.dataset.page); return; }
 
-    const gameTimePick = e.target.closest('[data-game-time-select]');
-    if (gameTimePick) {
-      gameTimeView.selectedAppId = Number(gameTimePick.dataset.gameTimeSelect) || 0;
-      renderGameTimePicker(); return;
-    }
-
     const goto = e.target.closest('[data-goto]');
     if (goto) { setPage(goto.dataset.goto); return; }
 
@@ -2313,95 +2323,237 @@
     $("asf-account-initial").hidden = !avatar.hidden;
   }
 
-  let gameTimeView = { games: [], active: null, account: '', steamConnected: false, busy: false, selectedAppId: 0 };
+  let gameTimeView = { games: [], sessions: [], account: '', steamConnected: false, busy: false, activeCount: 0,
+    completedCount: 0, categoryStartedUtc: null, selectedGames: new Set(), perGame: {}, sort: 'name', mode: 'time', duration: '3600' };
   function gameTimeClock(totalSeconds) {
     const seconds = Math.max(0, Math.floor(totalSeconds || 0));
     const hours = Math.floor(seconds / 3600);
     return String(hours).padStart(2, '0') + ':' + String(Math.floor(seconds / 60) % 60).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0');
   }
+  function gameTimeHours(minutes) {
+    return minutes == null ? currentDict().gameTimeSteamUnavailable
+      : (Number(minutes) / 60).toLocaleString(document.documentElement.lang, { maximumFractionDigits: 1 }) + ' ' + currentDict().gameHours;
+  }
   function renderGameTimePicker() {
     const dict = currentDict();
     const query = $('gametime-search').value.trim().toLowerCase();
     const games = gameTimeView.games.filter(game => !query || (game.name || '').toLowerCase().includes(query) || String(game.appId).includes(query));
+    games.sort((a, b) => gameTimeView.sort === 'playtime'
+      ? (Number(b.playtimeMinutes ?? b.lastLibraryMinutes ?? -1) - Number(a.playtimeMinutes ?? a.lastLibraryMinutes ?? -1)) || String(a.name || '').localeCompare(String(b.name || ''), document.documentElement.lang)
+      : String(a.name || '').localeCompare(String(b.name || ''), document.documentElement.lang));
+    const active = new Set((gameTimeView.sessions || []).map(session => Number(session.appId)));
     $('gametime-no-games').hidden = games.length !== 0;
-    $('gametime-picker-hint').hidden = Boolean(query) || games.length <= 100;
-    $('gametime-picker').innerHTML = games.slice(0, 100).map(game => {
-      const selected = Number(game.appId) === Number(gameTimeView.selectedAppId);
+    $('gametime-picker-hint').hidden = Boolean(query) || games.length <= 150;
+    $('gametime-picker').innerHTML = games.slice(0, 150).map(game => {
+      const id = Number(game.appId);
+      const isActive = active.has(id);
+      const selected = gameTimeView.selectedGames.has(id);
       const total = game.playtimeMinutes == null
         ? (game.lastLibraryMinutes == null ? dict.gameTimeNoPlaytime
-          : (Number(game.lastLibraryMinutes) / 60).toLocaleString(document.documentElement.lang, { maximumFractionDigits: 1 }) + ' ' + dict.gameHours + ' · ' + dict.gameTimeCached)
-        : (Number(game.playtimeMinutes) / 60).toLocaleString(document.documentElement.lang, { maximumFractionDigits: 1 }) + ' ' + dict.gameHours;
-      return `<button type="button" class="gametime-game${selected ? ' selected' : ''}" data-game-time-select="${Number(game.appId)}" aria-pressed="${selected}">
-        <img loading="lazy" decoding="async" src="${esc(coverUrl(Number(game.appId)))}" alt="" onerror="this.hidden=true" />
-        <span><strong>${esc(game.name || ('AppID ' + game.appId))}</strong><small>${esc(total)}</small></span><i aria-hidden="true">${selected ? '✓' : ''}</i>
-      </button>`;
+          : gameTimeHours(game.lastLibraryMinutes) + ' · ' + dict.gameTimeCached)
+        : gameTimeHours(game.playtimeMinutes);
+      return `<label class="gametime-game${selected ? ' selected' : ''}${isActive ? ' is-active' : ''}">
+        <input type="checkbox" data-game-time-select="${id}" ${selected ? 'checked' : ''} ${isActive ? 'disabled' : ''} />
+        <img loading="lazy" decoding="async" src="${esc(coverUrl(id))}" alt="" onerror="this.hidden=true" />
+        <span><strong>${esc(game.name || ('AppID ' + game.appId))}</strong><small>${esc(total)}</small></span>
+        ${isActive ? `<small class="gametime-active-label">${esc(dict.gameTimeAlreadyActive)}</small>` : '<span aria-hidden="true"></span>'}
+      </label>`;
     }).join('');
+    $('gametime-selected-count').textContent = String(gameTimeView.selectedGames.size);
+    renderGameTimeSelectedConfigs();
     renderGameTimeStartButton();
+  }
+  function renderGameTimeSelectedConfigs() {
+    const host = $('gametime-selected-configs');
+    const dict = currentDict();
+    const selected = gameTimeView.games.filter(game => gameTimeView.selectedGames.has(Number(game.appId)));
+    host.hidden = selected.length === 0;
+    host.innerHTML = selected.map(game => {
+      const id = Number(game.appId), option = gameTimeView.perGame[id] || { mode: 'common', minutes: 60, target: '' };
+      const custom = option.mode === 'custom', target = option.mode === 'target';
+      return `<details class="gametime-selected-config"><summary>${esc(game.name || ('AppID ' + id))} <span>${esc(dict.gameTimeIndividual)}</span></summary>
+        <div class="gametime-individual-fields">
+          <label><span>${esc(dict.gameTimePerGame)}</span><select data-game-time-option="${id}">
+            <option value="common" ${option.mode === 'common' ? 'selected' : ''}>${esc(dict.gameTimeUseCommon)}</option>
+            <option value="3600" ${option.mode === '3600' ? 'selected' : ''}>${esc(dict.gameTimeShort1Hour)}</option><option value="10800" ${option.mode === '10800' ? 'selected' : ''}>${esc(dict.gameTimeShort3Hours)}</option>
+            <option value="28800" ${option.mode === '28800' ? 'selected' : ''}>${esc(dict.gameTimeShort8Hours)}</option><option value="custom" ${custom ? 'selected' : ''}>${esc(dict.gameTimeCustom)}</option>
+            <option value="0" ${option.mode === '0' ? 'selected' : ''}>${esc(dict.gameTimeUnlimited)}</option><option value="target" ${target ? 'selected' : ''}>${esc(dict.gameTimeTargetMode)}</option>
+          </select></label>
+          <label data-game-time-custom-wrap="${id}" ${custom ? '' : 'hidden'}><span>${esc(dict.gameTimeCustomMinutes)}</span><input data-game-time-custom="${id}" class="text-input" type="number" min="1" max="43200" value="${Number(option.minutes) || 60}" /></label>
+          <label data-game-time-target-wrap="${id}" ${target ? '' : 'hidden'}><span>${esc(dict.gameTimeTarget)}</span><input data-game-time-target="${id}" class="text-input" type="number" min="0.1" max="100000" step="0.1" value="${esc(option.target || '')}" placeholder="${esc(dict.gameTimeTargetPlaceholder)}" /></label>
+        </div></details>`;
+    }).join('');
   }
   function renderGameTimeStartButton() {
     const dict = currentDict();
     const start = $('gametime-start');
-    const ready = gameTimeView.steamConnected && gameTimeView.selectedAppId > 0 && !gameTimeView.busy && !gameTimeView.active;
+    const ready = gameTimeView.steamConnected && gameTimeView.selectedGames.size > 0 && !gameTimeView.busy;
     start.disabled = !ready;
-    start.textContent = gameTimeView.busy ? dict.gameTimeBusy : dict.gameTimeStart;
+    start.textContent = gameTimeView.busy ? dict.gameTimeBusy : dict.gameTimeStartSelected;
   }
   function renderGameTimeClock() {
-    const active = gameTimeView.active;
-    const host = $('gametime-active-content');
+    const sessions = (gameTimeView.sessions || []).slice().sort((a, b) => Date.parse(a.startedUtc || '') - Date.parse(b.startedUtc || '') || Number(a.appId) - Number(b.appId));
+    const host = $('gametime-sessions');
     const badge = $('gametime-active-badge');
-    $('gametime-empty').hidden = Boolean(active);
-    badge.hidden = !active;
-    if (!active) { host.replaceChildren(); return; }
-    if (!host.firstElementChild || Number(host.firstElementChild.dataset.appId) !== Number(active.appId)) {
-      host.innerHTML = `<article class="gametime-session" data-app-id="${Number(active.appId)}">
-        <img class="gametime-session-cover" loading="lazy" decoding="async" src="${esc(coverUrl(Number(active.appId)))}" alt="" onerror="this.hidden=true" />
-        <div class="gametime-session-main"><strong class="gametime-session-name"></strong>
-          <div class="gametime-session-metrics"><div><small>${esc(currentDict().gameTimeSteamTotal)}</small><b class="gametime-steam-total"></b></div><div><small>${esc(currentDict().gameTimeSessionElapsed)}</small><b class="gametime-elapsed"></b></div><div><small>${esc(currentDict().gameTimeRemaining)}</small><b class="gametime-remaining"></b></div></div>
-          <div class="gametime-progress" role="progressbar"><span></span></div><small class="gametime-footnote"></small>
-        </div><button class="btn-outline farm-stop" id="gametime-stop" type="button" data-i18n="gameTimeStop"></button>
-      </article>`;
-      applyI18n(document.documentElement.lang === 'en' ? 'english' : 'russian');
+    $('gametime-empty').hidden = sessions.length !== 0;
+    badge.hidden = sessions.length === 0;
+    badge.textContent = String(sessions.length);
+    $('gametime-active-count').textContent = String(sessions.length);
+    $('gametime-completed-count').textContent = String(gameTimeView.completedCount || 0);
+    $('gametime-stop-all').disabled = sessions.length === 0;
+    $('gametime-add').disabled = !gameTimeView.steamConnected;
+    const categoryElapsed = gameTimeView.categoryStartedUtc ? Math.max(0, (Date.now() - Date.parse(gameTimeView.categoryStartedUtc)) / 1000) : 0;
+    $('gametime-overall-elapsed').textContent = gameTimeClock(categoryElapsed);
+    const keep = new Set(sessions.map(session => String(session.appId)));
+    for (const card of Array.from(host.children)) if (!keep.has(card.dataset.appId)) card.remove();
+    for (const session of sessions) {
+      const id = Number(session.appId);
+      let card = host.querySelector(`[data-app-id="${id}"]`);
+      if (!card) {
+        card = document.createElement('article');
+        card.className = 'gametime-session';
+        card.dataset.appId = String(id);
+        card.innerHTML = `<img class="gametime-session-cover" loading="lazy" decoding="async" alt="" onerror="this.hidden=true" />
+          <div class="gametime-session-main"><div class="gametime-session-heading"><strong class="gametime-session-name"></strong><span class="gametime-session-status"></span></div>
+          <div class="gametime-session-metrics"><div><small></small><b class="gametime-steam-total"></b></div><div><small></small><b class="gametime-elapsed"></b></div><div><small></small><b class="gametime-remaining"></b></div></div>
+          <div class="gametime-progress" role="progressbar"><span></span></div><small class="gametime-footnote"></small></div>
+          <button class="btn-outline farm-stop" type="button" data-game-time-stop="${id}" aria-label="${esc(currentDict().gameTimeStop)}">■</button>`;
+        card.querySelector('.gametime-session-cover').src = coverUrl(id);
+        const labels = card.querySelectorAll('.gametime-session-metrics small');
+        labels[0].textContent = currentDict().gameTimeSteamTotal;
+        labels[1].textContent = currentDict().gameTimeSessionElapsed;
+        labels[2].textContent = currentDict().gameTimeRemaining;
+        host.appendChild(card);
+      }
+      const started = Date.parse(session.startedUtc || '');
+      const elapsed = Number.isFinite(started) ? Math.max(0, (Date.now() - started) / 1000) : 0;
+      const game = gameTimeView.games.find(item => Number(item.appId) === id);
+      const confirmed = game?.playtimeMinutes ?? session.confirmedMinutesAtStart;
+      const goal = Number(session.targetHours) > 0 ? Number(session.targetHours) : null;
+      const duration = Number(session.durationSeconds) > 0 ? Number(session.durationSeconds) : null;
+      let remaining = null, progress = 0;
+      if (goal && session.confirmedMinutesAtStart != null) {
+        const targetSeconds = goal * 3600;
+        const before = Number(session.confirmedMinutesAtStart) * 60;
+        remaining = Math.max(0, targetSeconds - before - elapsed);
+        progress = Math.min(100, (before + elapsed) / targetSeconds * 100);
+      } else if (duration) {
+        remaining = Math.max(0, duration - elapsed);
+        progress = Math.min(100, elapsed / duration * 100);
+      }
+      card.querySelector('.gametime-session-name').textContent = session.name || ('AppID ' + id);
+      const status = card.querySelector('.gametime-session-status');
+      status.textContent = session.starting ? currentDict().gameTimeStarting : currentDict().gameTimeRunning;
+      status.dataset.starting = String(Boolean(session.starting));
+      card.querySelector('.gametime-steam-total').textContent = gameTimeHours(confirmed);
+      card.querySelector('.gametime-elapsed').textContent = session.starting ? '—' : gameTimeClock(elapsed);
+      card.querySelector('.gametime-remaining').textContent = session.starting ? '—'
+        : remaining === null ? currentDict().gameTimeSessionUnlimited : gameTimeClock(remaining);
+      card.querySelector('.gametime-progress span').style.width = progress + '%';
+      card.querySelector('.gametime-progress').hidden = !goal && !duration;
+      card.querySelector('.gametime-footnote').textContent = goal
+        ? currentDict().gameTimeTargetNote
+        : confirmed == null ? currentDict().gameTimeNoPlaytime : currentDict().gameTimeSteamLag;
     }
-    const card = host.firstElementChild;
-    card.querySelector('.gametime-session-name').textContent = active.name || ('AppID ' + active.appId);
-    const elapsed = Math.max(0, (Date.now() - Date.parse(active.startedUtc)) / 1000);
-    card.querySelector('.gametime-elapsed').textContent = gameTimeClock(elapsed);
-    const remaining = active.durationSeconds ? Math.max(0, active.durationSeconds - elapsed) : null;
-    card.querySelector('.gametime-remaining').textContent = remaining === null ? currentDict().gameTimeSessionUnlimited : gameTimeClock(remaining);
-    const confirmed = active.confirmedMinutesAtStart;
-    card.querySelector('.gametime-steam-total').textContent = confirmed == null ? currentDict().gameTimeSteamUnavailable
-      : (confirmed / 60).toLocaleString(document.documentElement.lang, { maximumFractionDigits: 1 }) + ' ' + currentDict().gameHours;
-    const progress = active.durationSeconds ? Math.min(100, elapsed / active.durationSeconds * 100)
-      : (active.targetHours && confirmed != null ? Math.min(100, (confirmed + elapsed / 60) / (active.targetHours * 60) * 100) : 0);
-    card.querySelector('.gametime-progress span').style.width = progress + '%';
-    card.querySelector('.gametime-progress').hidden = !active.durationSeconds && !active.targetHours;
-    card.querySelector('.gametime-footnote').textContent = confirmed == null ? currentDict().gameTimeNoPlaytime : currentDict().gameTimeSteamLag;
-    badge.textContent = currentDict().gameTimeActive;
   }
   function renderGameTimeState(data) {
     if (data.account && state.shell.steamId && data.account !== state.shell.steamId) return;
     const accountChanged = Boolean(gameTimeView.account && data.account && gameTimeView.account !== data.account);
     gameTimeView = { ...gameTimeView, ...data, games: data.games || [],
-      selectedAppId: accountChanged ? Number(data.games?.[0]?.appId || 0) : (gameTimeView.selectedAppId || Number(data.games?.[0]?.appId || 0)) };
+      sessions: data.sessions || (data.active ? [data.active] : []),
+      selectedGames: accountChanged ? new Set() : gameTimeView.selectedGames };
     $('gametime-account-status').textContent = data.steamConnected ? currentDict().gameTimeSteamOnline : currentDict().gameTimeSteamOffline;
     $('gametime-account-status').dataset.connected = String(Boolean(data.steamConnected));
     renderGameTimePicker();
     renderGameTimeClock();
   }
   $('gametime-search').addEventListener('input', renderGameTimePicker);
-  $('gametime-duration').addEventListener('change', () => { $('gametime-custom-wrap').hidden = $('gametime-duration').value !== 'custom'; });
+  $('gametime-picker').addEventListener('change', e => {
+    const checkbox = e.target.closest('[data-game-time-select]');
+    if (!checkbox) return;
+    const appId = Number(checkbox.dataset.gameTimeSelect) || 0;
+    if (!appId) return;
+    if (checkbox.checked) gameTimeView.selectedGames.add(appId);
+    else gameTimeView.selectedGames.delete(appId);
+    renderGameTimePicker();
+  });
+  $('gametime-sort').addEventListener('change', e => { gameTimeView.sort = e.target.value; renderGameTimePicker(); });
+  $('gametime-add').addEventListener('click', () => {
+    $('gametime-dialog-account').textContent = gameTimeView.account ? `${currentDict().gameTimeSteamOnline} · ${gameTimeView.account}` : currentDict().gameTimeSteamOffline;
+    $('gametime-add-modal').hidden = false;
+    renderGameTimePicker();
+    $('gametime-search').focus();
+  });
+  const closeGameTimeDialog = () => { $('gametime-add-modal').hidden = true; gameTimeView.selectedGames.clear(); gameTimeView.perGame = {}; renderGameTimePicker(); };
+  $('gametime-dialog-close').addEventListener('click', closeGameTimeDialog);
+  $('gametime-dialog-cancel').addEventListener('click', closeGameTimeDialog);
+  $('gametime-add-modal').addEventListener('click', e => { if (e.target === $('gametime-add-modal')) closeGameTimeDialog(); });
+  $('gametime-mode-time').addEventListener('click', () => {
+    gameTimeView.mode = 'time'; $('gametime-time-options').hidden = false; $('gametime-custom-wrap').hidden = gameTimeView.duration !== 'custom'; $('gametime-target-wrap').hidden = true;
+    $('gametime-mode-time').classList.add('selected'); $('gametime-mode-time').setAttribute('aria-pressed', 'true');
+    $('gametime-mode-target').classList.remove('selected'); $('gametime-mode-target').setAttribute('aria-pressed', 'false');
+  });
+  $('gametime-mode-target').addEventListener('click', () => {
+    gameTimeView.mode = 'target'; $('gametime-time-options').hidden = true; $('gametime-custom-wrap').hidden = true; $('gametime-target-wrap').hidden = false;
+    $('gametime-mode-target').classList.add('selected'); $('gametime-mode-target').setAttribute('aria-pressed', 'true');
+    $('gametime-mode-time').classList.remove('selected'); $('gametime-mode-time').setAttribute('aria-pressed', 'false');
+  });
+  $('gametime-duration-options').addEventListener('click', e => {
+    const button = e.target.closest('[data-game-time-duration]'); if (!button) return;
+    gameTimeView.duration = button.dataset.gameTimeDuration;
+    $('gametime-duration-options').querySelectorAll('[data-game-time-duration]').forEach(item => item.classList.toggle('selected', item === button));
+    $('gametime-custom-wrap').hidden = gameTimeView.duration !== 'custom';
+  });
+  $('gametime-selected-configs').addEventListener('change', e => {
+    const select = e.target.closest('[data-game-time-option]');
+    if (!select) return;
+    const id = Number(select.dataset.gameTimeOption), mode = select.value;
+    if (mode === 'common') delete gameTimeView.perGame[id];
+    else gameTimeView.perGame[id] = { ...(gameTimeView.perGame[id] || { minutes: 60, target: '' }), mode };
+    renderGameTimeSelectedConfigs();
+  });
+  $('gametime-selected-configs').addEventListener('input', e => {
+    const custom = e.target.closest('[data-game-time-custom]');
+    const target = e.target.closest('[data-game-time-target]');
+    if (custom) gameTimeView.perGame[Number(custom.dataset.gameTimeCustom)] = { ...gameTimeView.perGame[Number(custom.dataset.gameTimeCustom)], minutes: custom.value };
+    if (target) gameTimeView.perGame[Number(target.dataset.gameTimeTarget)] = { ...gameTimeView.perGame[Number(target.dataset.gameTimeTarget)], target: target.value };
+  });
   $('gametime-start').addEventListener('click', () => {
-    if (!gameTimeView.selectedAppId || gameTimeView.busy || gameTimeView.active) return;
-    const raw = $('gametime-duration').value;
-    const durationSeconds = raw === 'custom' ? Math.max(1, Number($('gametime-custom-minutes').value) || 0) * 60 : Number(raw);
+    const ids = Array.from(gameTimeView.selectedGames).filter(id => !gameTimeView.sessions.some(session => Number(session.appId) === Number(id)));
+    if (!ids.length || gameTimeView.busy) return;
+    const durationSeconds = gameTimeView.mode === 'target' ? 0
+      : gameTimeView.duration === 'custom' ? Math.max(1, Number($('gametime-custom-minutes').value) || 0) * 60 : Number(gameTimeView.duration);
+    const targetHours = gameTimeView.mode === 'target' ? $('gametime-target-hours').value.trim() : '';
+    if (gameTimeView.mode === 'target' && (!targetHours || Number(targetHours) <= 0 || Number(targetHours) > 100000)) { $('gametime-target-hours').focus(); return; }
+    const commands = ids.map(appId => {
+      const individual = gameTimeView.perGame[appId];
+      let perDuration = durationSeconds, perTarget = targetHours;
+      if (individual && individual.mode !== 'common') {
+        perDuration = individual.mode === 'custom' ? Math.min(30 * 24 * 60 * 60, Math.max(60, Number(individual.minutes) * 60 || 3600)) : Number(individual.mode);
+        perTarget = individual.mode === 'target' ? String(individual.target || '').trim() : '';
+      }
+      return { appId, durationSeconds: perDuration, targetHours: perTarget, requiresTarget: gameTimeView.mode === 'target' || individual?.mode === 'target' };
+    });
+    const invalidTarget = commands.find(command => command.targetHours &&
+      (Number(command.targetHours) <= 0 || Number(command.targetHours) > 100000));
+    const emptyTarget = commands.find(command => command.requiresTarget && !command.targetHours);
+    if (invalidTarget || emptyTarget) {
+      toast('warn', document.documentElement.lang === 'en' ? 'Enter a valid Steam playtime goal for each selected game.' : 'Укажите корректную цель Steam для каждой выбранной игры.');
+      return;
+    }
     gameTimeView.busy = true;
+    $('gametime-add-modal').hidden = true;
     renderGameTimeStartButton();
-    send('gameTimeStart', { appId: gameTimeView.selectedAppId, durationSeconds, targetHours: $('gametime-target-hours').value.trim(), account: gameTimeView.account });
+    for (const command of commands) send('gameTimeStart', { appId: command.appId, durationSeconds: command.durationSeconds,
+      targetHours: command.targetHours, account: gameTimeView.account });
+    gameTimeView.selectedGames.clear();
+    gameTimeView.perGame = {};
   });
-  $('gametime-active-content').addEventListener('click', e => {
-    if (!e.target.closest('#gametime-stop')) return;
-    send('gameTimeStop');
+  $('gametime-sessions').addEventListener('click', e => {
+    const stop = e.target.closest('[data-game-time-stop]');
+    if (stop) send('gameTimeStop', { appId: Number(stop.dataset.gameTimeStop), account: gameTimeView.account });
   });
+  $('gametime-stop-all').addEventListener('click', () => send('gameTimeStopAll', { account: gameTimeView.account }));
 
   let steamActivity = null;
   let steamWaitCancellation = false;
@@ -3017,6 +3169,7 @@
       else if (state.page === 'chains') $('scheduler-search').focus();
     } else if (e.key === 'Escape') {
       if (!$('confirm-modal').hidden) closeModal(false);
+      else if (!$('gametime-add-modal').hidden) closeGameTimeDialog();
     }
   });
 

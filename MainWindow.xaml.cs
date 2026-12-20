@@ -395,6 +395,9 @@ namespace SamModernScheduler1111
         private Task _gameTimeOperation;
         private bool _gameTimeStarting;
         private DateTime _gameTimeCategoryStartedUtc;
+        private int _gameTimeCompletedCount;
+        private bool _gameTimeCategoryEstablished;
+        private TaskCompletionSource<bool> _gameTimeCategoryReady;
         private TaskCompletionSource<bool> _gameTimeReleased;
         private string _gameTimeError;
         private CancellationTokenSource _gameTimeSessionCts;
@@ -411,6 +414,7 @@ namespace SamModernScheduler1111
             public int? DurationSeconds { get; set; }
             public decimal? TargetHours { get; set; }
             public int? ConfirmedMinutesAtStart { get; set; }
+            public bool CompletionCounted { get; set; }
         }
         private bool _schemaMissing;
         private bool _showSchemaMissingWarning;
@@ -4272,6 +4276,9 @@ private void LogBulkActivity(string category, string message)
                 games,
                 sessions,
                 activeCount = _gameTimeSessions.Count,
+                completedCount = _gameTimeCompletedCount,
+                categoryStartedUtc = _gameTimeCategoryStartedUtc == default(DateTime) ? null :
+                    _gameTimeCategoryStartedUtc.ToString("O", CultureInfo.InvariantCulture),
                 active = session == null ? null : new
                 {
                     appId = session.AppId,
@@ -4287,15 +4294,13 @@ private void LogBulkActivity(string category, string message)
             if ((_gameTimeSessions.Count != 0 || _gameTimeStarting) && _activityView?.Kind != "toAsf" &&
                 (_activityView?.Kind != "toSam" || session != null))
             {
-                var firstSession = _gameTimeSessions.Values.Where(item => !item.Starting)
-                    .OrderBy(item => item.StartedUtc).FirstOrDefault();
                 int activeCount = _gameTimeSessions.Count;
                 var view = new AsfIntegration.ActivityView
                 {
                     Account = account, Kind = activeCount == 0 ? "gameTimeStarting" : "gameTime",
-                    GameName = activeCount > 1 ? (string.Equals(_settings.Language, "english", StringComparison.OrdinalIgnoreCase)
-                        ? activeCount.ToString(CultureInfo.InvariantCulture) + " games"
-                        : activeCount.ToString(CultureInfo.InvariantCulture) + " игр") : firstSession?.Name,
+                    GameName = string.Equals(_settings.Language, "english", StringComparison.OrdinalIgnoreCase)
+                        ? activeCount.ToString(CultureInfo.InvariantCulture) + (activeCount == 1 ? " game" : " games")
+                        : activeCount.ToString(CultureInfo.InvariantCulture) + (activeCount == 1 ? " игра" : " игр"),
                     Since = _gameTimeCategoryStartedUtc == default(DateTime) ? null :
                         (long?)new DateTimeOffset(_gameTimeCategoryStartedUtc).ToUnixTimeMilliseconds(),
                     Observed = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
@@ -4444,6 +4449,12 @@ private void LogBulkActivity(string category, string message)
                     requestedSession.Lifetime = joiningLifetime;
                     try
                     {
+                        if (!_gameTimeCategoryEstablished)
+                        {
+                            var categoryReady = _gameTimeCategoryReady;
+                            if (categoryReady == null || !await categoryReady.Task.ConfigureAwait(true))
+                                throw new InvalidOperationException("Не удалось подтвердить готовность общей Steam-сессии игрового времени.");
+                        }
                         await RunGameTimeWorkerProcessAsync(appId, libraryGame.Name, _steamId, effectiveDuration,
                             targetHours, requestedSession, joiningLifetime.Token);
                     }
@@ -4471,6 +4482,8 @@ private void LogBulkActivity(string category, string message)
 
             _gameTimeStarting = true;
             _gameTimeError = null;
+            _gameTimeCategoryEstablished = false;
+            _gameTimeCategoryReady = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             _gameTimeReleased = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             _gameTimeSessionCts = CancellationTokenSource.CreateLinkedTokenSource(_asfLifetime.Token);
             requestedSession.Lifetime = CancellationTokenSource.CreateLinkedTokenSource(_gameTimeSessionCts.Token);
@@ -4563,9 +4576,13 @@ private void LogBulkActivity(string category, string message)
                     }
                 }
             }
-            catch (OperationCanceledException) when (sessionToken.IsCancellationRequested || _isClosing) { }
+            catch (OperationCanceledException) when (sessionToken.IsCancellationRequested || _isClosing)
+            {
+                _gameTimeCategoryReady?.TrySetResult(false);
+            }
             catch (Exception ex)
             {
+                _gameTimeCategoryReady?.TrySetResult(false);
                 if (_gameTimeSessions.Count > 1)
                 {
                     RequestGameTimeWorkerExit();
@@ -4633,6 +4650,8 @@ private void LogBulkActivity(string category, string message)
                         session.Account = account;
                         session.StartedUtc = DateTime.UtcNow;
                         if (_gameTimeCategoryStartedUtc == default(DateTime)) _gameTimeCategoryStartedUtc = session.StartedUtc;
+                        _gameTimeCategoryEstablished = true;
+                        _gameTimeCategoryReady?.TrySetResult(true);
                         session.DurationSeconds = durationSeconds;
                         session.TargetHours = targetHours;
                         session.ConfirmedMinutesAtStart = GetConfirmedSteamPlaytimeMinutes(appId);
@@ -4660,6 +4679,11 @@ private void LogBulkActivity(string category, string message)
                                 try { child.Kill(); await Task.Run(() => child.WaitForExit()).ConfigureAwait(true); }
                                 catch (Exception ex) { App.LogError("Stop owned game-time worker", ex); }
                             }
+                        }
+                        if (child.HasExited && child.ExitCode == 0 && session.StartedUtc != default(DateTime) && !session.CompletionCounted)
+                        {
+                            session.CompletionCounted = true;
+                            _gameTimeCompletedCount++;
                         }
                         session.WorkerProcess = null;
                         _gameTimeSessions.Remove(appId);
@@ -4733,6 +4757,9 @@ private void LogBulkActivity(string category, string message)
             if (_gameTimeSessions.Count == 0 && _gameTimeStartReservations.Count == 0)
             {
                 _gameTimeCategoryStartedUtc = default(DateTime);
+                    _gameTimeCategoryEstablished = false;
+                    _gameTimeCategoryReady?.TrySetResult(false);
+                    _gameTimeCategoryReady = null;
                 _gameTimeReleased?.TrySetResult(_gameTimeError == null && _gameTimeWorkerProcess == null);
                 if (_gameTimeOperation == null || _gameTimeOperation.IsCompleted)
                 {
@@ -4818,13 +4845,9 @@ private void LogBulkActivity(string category, string message)
                     if (_gameTimeSessions.Count != 0)
                     {
                         _activityView.Kind = "gameTime";
-                        var firstSession = _gameTimeSessions.Values.Where(item => !item.Starting)
-                            .OrderBy(item => item.StartedUtc).FirstOrDefault();
-                        _activityView.GameName = _gameTimeSessions.Count > 1
-                            ? (string.Equals(_settings.Language, "english", StringComparison.OrdinalIgnoreCase)
-                                ? _gameTimeSessions.Count.ToString(CultureInfo.InvariantCulture) + " games"
-                                : _gameTimeSessions.Count.ToString(CultureInfo.InvariantCulture) + " игр")
-                            : firstSession?.Name;
+                        _activityView.GameName = string.Equals(_settings.Language, "english", StringComparison.OrdinalIgnoreCase)
+                            ? _gameTimeSessions.Count.ToString(CultureInfo.InvariantCulture) + (_gameTimeSessions.Count == 1 ? " game" : " games")
+                            : _gameTimeSessions.Count.ToString(CultureInfo.InvariantCulture) + (_gameTimeSessions.Count == 1 ? " игра" : " игр");
                         _activityView.Since = _gameTimeCategoryStartedUtc == default(DateTime) ? null :
                             (long?)new DateTimeOffset(_gameTimeCategoryStartedUtc).ToUnixTimeMilliseconds();
                     }
