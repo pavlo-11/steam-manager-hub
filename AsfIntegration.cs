@@ -4,6 +4,8 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
@@ -70,6 +72,10 @@ namespace SamModernScheduler1111
         private Settings activeConfiguration;
         private readonly SemaphoreSlim operationGate = new SemaphoreSlim(1, 1);
         private bool disposed;
+        private static readonly object recoveredIpcPasswordSync = new object();
+        private static string recoveredIpcPasswordConfigPath;
+        private static DateTime recoveredIpcPasswordConfigWriteTime;
+        private static string recoveredProtectedIpcPassword;
         private static string BundledExecutablePath =>
             Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ASF", "ArchiSteamFarm.exe");
 
@@ -423,6 +429,30 @@ namespace SamModernScheduler1111
             finally { foreach (var process in processes) process.Dispose(); }
         }
 
+        internal FileStream TryReserveOfflineAsf(Settings settings)
+        {
+            if (!Uri.TryCreate(settings?.Address, UriKind.Absolute, out Uri address) || !address.IsLoopback ||
+                (address.Scheme != Uri.UriSchemeHttp && address.Scheme != Uri.UriSchemeHttps)) return null;
+
+            FileStream reservation = null;
+            try
+            {
+                reservation = File.Open(Path.Combine(root, "asf-launch.lock"), FileMode.OpenOrCreate,
+                    FileAccess.ReadWrite, FileShare.None);
+                if (AnyAsfProcessRunning() || IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners()
+                    .Any(endpoint => endpoint.Port == address.Port)) return null;
+                FileStream result = reservation;
+                reservation = null;
+                return result;
+            }
+            catch (IOException) { return null; }
+            catch (NetworkInformationException) { return null; }
+            finally { reservation?.Dispose(); }
+        }
+
+        internal static bool RequiresAsfHandoff(Settings settings, string account) =>
+            settings != null && settings.Enabled && settings.Bindings.ContainsKey(account);
+
         private static string LaunchScope(Settings settings) => settings.ExecutablePath + "|" + settings.Address;
 
         internal string QueueLaunch(Settings settings, CancellationToken token)
@@ -601,10 +631,44 @@ namespace SamModernScheduler1111
                     ?? throw new InvalidDataException("Invalid ASF settings.");
                 settings.ExecutablePath = ResolveExecutablePath(settings.ExecutablePath);
                 settings.Registry();
+                RestoreMissingBundledIpcPassword(settings);
                 return settings;
             }
             catch (FileNotFoundException) { return new Settings(); }
             catch (DirectoryNotFoundException) { return new Settings(); }
+        }
+
+        private static void RestoreMissingBundledIpcPassword(Settings settings)
+        {
+            if (settings == null || !string.IsNullOrWhiteSpace(settings.ProtectedPassword) ||
+                !string.Equals(Path.GetFullPath(settings.ExecutablePath), Path.GetFullPath(BundledExecutablePath),
+                    StringComparison.OrdinalIgnoreCase)) return;
+
+            string path = Path.Combine(Path.GetDirectoryName(BundledExecutablePath), "config", "ASF.json");
+            if (!File.Exists(path)) return;
+            try
+            {
+                var config = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(File.ReadAllText(path));
+                if (config != null && config.TryGetValue("IPCPassword", out object value) &&
+                    value is string password && !string.IsNullOrWhiteSpace(password))
+                {
+                    lock (recoveredIpcPasswordSync)
+                    {
+                        DateTime writeTime = File.GetLastWriteTimeUtc(path);
+                        string fullPath = Path.GetFullPath(path);
+                        if (!string.Equals(recoveredIpcPasswordConfigPath, fullPath, StringComparison.OrdinalIgnoreCase) ||
+                            recoveredIpcPasswordConfigWriteTime != writeTime || string.IsNullOrEmpty(recoveredProtectedIpcPassword))
+                        {
+                            settings.SetPassword(password);
+                            recoveredIpcPasswordConfigPath = fullPath;
+                            recoveredIpcPasswordConfigWriteTime = writeTime;
+                            recoveredProtectedIpcPassword = settings.ProtectedPassword;
+                        }
+                        settings.ProtectedPassword = recoveredProtectedIpcPassword;
+                    }
+                }
+            }
+            catch (Exception ex) { System.Diagnostics.Trace.WriteLine("RestoreBundledAsfIpcPassword: " + ex.GetType().Name); }
         }
 
         internal FileStream OpenSession()
@@ -710,6 +774,8 @@ namespace SamModernScheduler1111
                 {
                     var read = await probe.GetBotSnapshotAsync(bot, token).ConfigureAwait(false);
                     observation.Ipc = read.Status + (read.HttpStatusCode >= 400 ? " (HTTP " + read.HttpStatusCode + ")" : "");
+                    if (read.HttpStatusCode == 401 || read.HttpStatusCode == 403)
+                        observation.Ipc += " · пароль IPC не принят";
                     observation.Bot = read.Snapshot;
                     if (read.Status == BotReadStatus.Success)
                         observation.Version = await probe.GetVersionAsync(token).ConfigureAwait(false);
@@ -773,7 +839,10 @@ namespace SamModernScheduler1111
                     if (startFarm)
                     {
                         var before = await ipc.GetBotSnapshotAsync(name, token).ConfigureAwait(false);
-                        if (before.Status != BotReadStatus.Success) return "Дождитесь готовности IPC и регистрации бота.";
+                        if (before.Status != BotReadStatus.Success)
+                            return before.HttpStatusCode == 401 || before.HttpStatusCode == 403
+                                ? "ASF отклонил пароль IPC. Проверьте пароль в настройках SAM и в ASF.json; команда бота не отправлена."
+                                : "Дождитесь готовности IPC и регистрации бота. " + before.SafeError;
                         if (before.Snapshot.IsPreparingToFarm) return "ASF уже готовит фарм. Повторный запуск не требуется.";
                         var prompt = UpdateAuthPrompt(saved, name, before.Snapshot);
                         lock (inputSync)

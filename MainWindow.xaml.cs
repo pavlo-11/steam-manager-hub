@@ -4264,66 +4264,70 @@ private void LogBulkActivity(string category, string message)
                 using (_asfIntegration.OpenSession())
                 {
                     var settings = _asfIntegration.Load();
-                    if (!settings.Enabled)
+                    ulong account = ReadGameAccount();
+                    if (account == 0) throw new InvalidOperationException("Steam account unavailable.");
+                    string accountKey = account.ToString(CultureInfo.InvariantCulture);
+
+                    using (var offlineAsf = settings.Bindings.ContainsKey(accountKey)
+                        ? _asfIntegration.TryReserveOfflineAsf(settings) : null)
                     {
-                        ulong account = ReadGameAccount();
-                        string accountKey = account.ToString(CultureInfo.InvariantCulture);
-                        if (account > 0 && settings.Bindings.ContainsKey(accountKey))
+                        if (offlineAsf != null)
                         {
-                            bool? botConnected = await _asfIntegration.IsBotUsingSteamAsync(settings, accountKey, _asfLifetime.Token).ConfigureAwait(true);
-                            if (botConnected != false)
+                            _asfOperation = RunWithoutAsfAsync(account);
+                        }
+                        else if (!AsfIntegration.RequiresAsfHandoff(settings, accountKey))
+                        {
+                            if (settings.Bindings.ContainsKey(accountKey) &&
+                                await _asfIntegration.IsBotUsingSteamAsync(settings, accountKey, _asfLifetime.Token).ConfigureAwait(true) != false)
                             {
                                 bool english = string.Equals(_settings.Language, "english", StringComparison.OrdinalIgnoreCase);
                                 SendToast("warn", english
-                                    ? "ASF is disabled in SAM and its bot state cannot be confirmed. Enable ASF IPC or stop the bot before using achievements."
-                                    : "ASF отключён в настройках SAM, состояние его бота не подтверждено. Включите ASF IPC или остановите бота перед работой с достижениями.");
+                                    ? "ASF is not using Steam, but its bot state could not be confirmed. Check IPC or stop the bot before using achievements."
+                                    : "ASF сейчас не подтверждён как отключённый от Steam. Проверьте IPC или остановите бота перед работой с достижениями.");
                                 return false;
                             }
+                            _asfOperation = RunWithoutAsfAsync(account);
                         }
-                        _asfOperation = RunWithoutAsfAsync();
-                    }
-                    else
-                    {
-                        ulong account = ReadGameAccount();
-                        if (account == 0) throw new InvalidOperationException("Steam account unavailable.");
-                        string accountKey = account.ToString(CultureInfo.InvariantCulture);
-                        Task<Sam.SteamActivity.ActivityResult> RunGuarded(bool consent, CancellationToken lifetime) =>
-                            _asfIntegration.RunAuthorizedAsync(settings, accountKey,
-                                async (verify, token) => await Dispatcher.InvokeAsync(async () =>
-                                {
-                                    result = await RunGameClientAsync(account, verify, token, operation);
-                                }).Task.Unwrap().ConfigureAwait(false), consent, lifetime, allowStopAsf: consent);
-
-                        _asfOperation = RunGuarded(false, _asfLifetime.Token);
-                        if (await _asfOperation == Sam.SteamActivity.ActivityResult.ConfirmationRequired)
+                        else
                         {
-                            if (!ConfirmSteamSwitch()) return false;
-                            using (var wait = CancellationTokenSource.CreateLinkedTokenSource(_asfLifetime.Token))
-                            {
-                                _steamSwitchWait = wait;
-                                _canCancelSteamSwitch = true;
-                                _activityView = AsfIntegration.BuildActivity(accountKey, new AsfIntegration.AuthPrompt(),
-                                    true, _steamConnected, null, false, "toSam", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), null);
-                                PostActivity(_activityView);
-                                try
-                                {
-                                    _asfOperation = RunGuarded(true, wait.Token);
-                                    await _asfOperation;
-                                }
-                                catch (OperationCanceledException) when (wait.IsCancellationRequested)
-                                {
-                                    if (!_isClosing)
+                            Task<Sam.SteamActivity.ActivityResult> RunGuarded(bool consent, CancellationToken lifetime) =>
+                                _asfIntegration.RunAuthorizedAsync(settings, accountKey,
+                                    async (verify, token) => await Dispatcher.InvokeAsync(async () =>
                                     {
-                                        SendToast("info", AsfPageText("Переключение на SAM отменено.", "The switch to SAM was cancelled."));
-                                        PostActivity(new AsfIntegration.ActivityView { Account = accountKey, Kind = "checking",
-                                            Observed = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
-                                    }
-                                    return false;
-                                }
-                                finally
+                                        result = await RunGameClientAsync(account, verify, token, operation);
+                                    }).Task.Unwrap().ConfigureAwait(false), consent, lifetime, allowStopAsf: consent);
+
+                            _asfOperation = RunGuarded(false, _asfLifetime.Token);
+                            if (await _asfOperation == Sam.SteamActivity.ActivityResult.ConfirmationRequired)
+                            {
+                                if (!ConfirmSteamSwitch()) return false;
+                                using (var wait = CancellationTokenSource.CreateLinkedTokenSource(_asfLifetime.Token))
                                 {
-                                    _canCancelSteamSwitch = false;
-                                    _steamSwitchWait = null;
+                                    _steamSwitchWait = wait;
+                                    _canCancelSteamSwitch = true;
+                                    _activityView = AsfIntegration.BuildActivity(accountKey, new AsfIntegration.AuthPrompt(),
+                                        true, _steamConnected, null, false, "toSam", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), null);
+                                    PostActivity(_activityView);
+                                    try
+                                    {
+                                        _asfOperation = RunGuarded(true, wait.Token);
+                                        await _asfOperation;
+                                    }
+                                    catch (OperationCanceledException) when (wait.IsCancellationRequested)
+                                    {
+                                        if (!_isClosing)
+                                        {
+                                            SendToast("info", AsfPageText("Переключение на SAM отменено.", "The switch to SAM was cancelled."));
+                                            PostActivity(new AsfIntegration.ActivityView { Account = accountKey, Kind = "checking",
+                                                Observed = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
+                                        }
+                                        return false;
+                                    }
+                                    finally
+                                    {
+                                        _canCancelSteamSwitch = false;
+                                        _steamSwitchWait = null;
+                                    }
                                 }
                             }
                         }
@@ -4353,10 +4357,11 @@ private void LogBulkActivity(string category, string message)
                 _openingGame = false;
             }
 
-            async Task<Sam.SteamActivity.ActivityResult> RunWithoutAsfAsync()
+            async Task<Sam.SteamActivity.ActivityResult> RunWithoutAsfAsync(ulong account)
             {
                 await Task.Yield();
-                result = await RunGameClientAsync(null, null, _asfLifetime.Token, operation);
+                if (account != ReadGameAccount()) return Sam.SteamActivity.ActivityResult.Unbound;
+                result = await RunGameClientAsync(account, null, _asfLifetime.Token, operation);
                 return Sam.SteamActivity.ActivityResult.Completed;
             }
         }
