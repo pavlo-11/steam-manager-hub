@@ -30,6 +30,7 @@ namespace SamModernScheduler1111
         private readonly string root;
         private readonly Func<Settings, AsfIpcReadClient> createClient;
         private readonly Func<HttpMessageHandler> createStopHandler;
+        private readonly Action<string, Exception> logError;
         private string SettingsPath => Path.Combine(root, "asf-settings.json");
         private string GuardPath => Path.Combine(root, "asf-settings.lock");
         private AsfIpcReadClient client;
@@ -117,11 +118,12 @@ namespace SamModernScheduler1111
         }
 
         internal AsfIntegration(string root, Func<Settings, AsfIpcReadClient> createClient = null,
-            Func<HttpMessageHandler> createStopHandler = null)
+            Func<HttpMessageHandler> createStopHandler = null, Action<string, Exception> logError = null)
         {
             this.root = root;
             this.createClient = createClient ?? NewClient;
             this.createStopHandler = createStopHandler;
+            this.logError = logError;
         }
 
         internal string GetAsfProcessStatus()
@@ -958,13 +960,11 @@ namespace SamModernScheduler1111
 
             using (var http = CreateIpcHttp(settings))
             {
-                if (!await WaitForHealthAsync(http, token, TimeSpan.FromSeconds(30)).ConfigureAwait(false))
+                if (!await IsHealthReadyAsync(http, token).ConfigureAwait(false))
                 {
-                    await processCommand.WaitAsync(token).ConfigureAwait(false);
-                    try { StartAsfProcess(settings.ExecutablePath); }
-                    finally { processCommand.Release(); }
-                    if (!await WaitForHealthAsync(http, token, TimeSpan.FromSeconds(60)).ConfigureAwait(false))
-                        return "Не удалось дождаться IPC ASF. Проверьте адрес, пароль и журнал ASF.";
+                    return GetLaunchProgress(settings)?.IsPending == true
+                        ? "ASF ещё инициализируется. Бот не создан; введённые данные формы остаются на экране. Дождитесь готовности IPC."
+                        : "IPC ASF пока недоступен. Сначала запустите ASF и дождитесь IPC; введённые данные формы остаются на экране.";
                 }
 
                 string encrypted;
@@ -973,7 +973,8 @@ namespace SamModernScheduler1111
                     encrypted = await PostForResultAsync(http, "Api/ASF/Encrypt",
                         new { CryptoMethod = 2, StringToEncrypt = steamPassword }, token).ConfigureAwait(false);
                 }
-                catch { return "ASF не смог зашифровать пароль. Конфигурация бота не создана."; }
+                catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+                catch (Exception ex) { logError?.Invoke("AsfEncrypt", ex); return "ASF не смог зашифровать пароль. Конфигурация бота не создана."; }
                 if (string.IsNullOrEmpty(encrypted)) return "ASF вернул пустой зашифрованный пароль. Конфигурация не создана.";
 
                 var config = new Dictionary<string, object>
@@ -995,7 +996,23 @@ namespace SamModernScheduler1111
                     Save(next, settings);
                     settings.Bindings[accountKey] = botName;
 
-                    return "Конфигурация сохранена. Перезапустите процесс ASF вручную, чтобы он загрузил бота, затем нажмите «Запустить бота».";
+                    bool owned;
+                    lock (processSync) owned = ownedAsfProcess != null && !ownedAsfProcess.HasExited;
+                    if (!owned || Directory.EnumerateFiles(configDirectory, "*.json").Any(file =>
+                        !string.Equals(file, configPath, StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(Path.GetFileName(file), "ASF.json", StringComparison.OrdinalIgnoreCase)))
+                        return "Бот сохранён и привязан. Перезапустите ASF, чтобы загрузить его конфигурацию.";
+
+                    await processCommand.WaitAsync(token).ConfigureAwait(false);
+                    try
+                    {
+                        string stop = await StopProcessCoreAsync(next, token).ConfigureAwait(false);
+                        if (stop != "ASF подтвердил штатное завершение.")
+                            return "Бот сохранён и привязан. Перезапустите ASF, чтобы загрузить его конфигурацию. " + stop;
+                        StartAsfProcess(next.ExecutablePath);
+                    }
+                    finally { processCommand.Release(); }
+                    return "Бот сохранён и привязан. ASF загружает конфигурацию. Когда бот станет доступен, нажмите «Запустить бота».";
                 }
                 catch (OperationCanceledException) { throw; }
                 catch (Exception ex)
@@ -1322,6 +1339,18 @@ namespace SamModernScheduler1111
                 await Task.Delay(500, token).ConfigureAwait(false);
             }
             return false;
+        }
+
+        private static async Task<bool> IsHealthReadyAsync(HttpClient http, CancellationToken token)
+        {
+            try
+            {
+                using (var response = await http.GetAsync(new Uri(http.BaseAddress, "HealthCheck"), token).ConfigureAwait(false))
+                    return response.IsSuccessStatusCode;
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+            catch (HttpRequestException) { return false; }
+            catch (TaskCanceledException) { return false; }
         }
 
         private static async Task<string> PostForResultAsync(HttpClient http, string path, object payload, CancellationToken token)

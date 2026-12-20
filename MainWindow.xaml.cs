@@ -321,7 +321,8 @@ namespace SamModernScheduler1111
         private WebView2 _webView;
         private bool _webReady;
         private bool _isClosing;
-        private readonly AsfIntegration _asfIntegration = new AsfIntegration(App.AppLocalDir);
+        private readonly AsfIntegration _asfIntegration = new AsfIntegration(App.AppLocalDir, null, null,
+            (operation, ex) => App.LogError("ASF " + operation, ex));
         private readonly CancellationTokenSource _asfLifetime = new CancellationTokenSource();
         private Task<Sam.SteamActivity.ActivityResult> _asfOperation;
         private bool _openingGame;
