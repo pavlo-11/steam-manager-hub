@@ -931,8 +931,8 @@ private void LogBulkActivity(string category, string message)
 
         private void SendState()
         {
-            int installed = _library.Count(x => x.IsInstalled);
-            int owned = _library.Count(x => x.IsOwned);
+            int installed = HasCurrentAccountData ? _library.Count(x => x.IsInstalled) : 0;
+            int owned = HasCurrentAccountData ? _library.Count(x => x.IsOwned) : 0;
             int totalAch = _allItems.Count;
             int unlockedAch = _allItems.Count(x => x.IsAlreadyUnlocked);
             int hiddenAch = _allItems.Count(x => x.IsHidden);
@@ -948,7 +948,7 @@ private void LogBulkActivity(string category, string message)
                 steamId = _steamId > 0 ? _steamId.ToString(CultureInfo.InvariantCulture) : "",
                 persona = _persona,
                 personaAvatar = _personaAvatar,
-                totalGames = _library.Count,
+                totalGames = HasCurrentAccountData ? _library.Count : 0,
                 installedGames = installed,
                 ownedGames = owned,
                 totalAch = totalAch,
@@ -1002,7 +1002,7 @@ private void LogBulkActivity(string category, string message)
 
         private void SendBulkState()
         {
-            var queue = _bulkQueue ?? new BulkQueueModel();
+            var queue = HasCurrentAccountData ? (_bulkQueue ?? new BulkQueueModel()) : new BulkQueueModel();
             var current = queue.CurrentIndex >= 0 && queue.CurrentIndex < queue.Total ? queue.Games[queue.CurrentIndex] : null;
             PostJson(new
             {
@@ -1145,7 +1145,7 @@ private void LogBulkActivity(string category, string message)
 
         private void SendChain()
         {
-            var items = _chain.Select(c => new
+            var items = (HasCurrentAccountData ? _chain : new List<ChainItemModel>()).Select(c => new
             {
                 path = c.FilePath,
                 fileName = string.IsNullOrWhiteSpace(c.Name) ? Path.GetFileName(c.FilePath) : c.Name,
@@ -1156,7 +1156,7 @@ private void LogBulkActivity(string category, string message)
                 estimatedSeconds = c.EstimatedSeconds
             }).ToList();
 
-            var schedules = _schedules.Select(s => new
+            var schedules = (HasCurrentAccountData ? _schedules : new List<SchedulerScheduleModel>()).Select(s => new
             {
                 id = s.Id,
                 name = s.Name,
@@ -1168,7 +1168,7 @@ private void LogBulkActivity(string category, string message)
                 estimatedSeconds = s.Items.Sum(x => x.EstimatedSeconds)
             }).ToList();
 
-            var history = _history.Take(30).Select(h => new
+            var history = (HasCurrentAccountData ? _history : new List<SchedulerHistoryModel>()).Take(30).Select(h => new
             {
                 scheduleName = h.ScheduleName,
                 taskName = h.TaskName,
@@ -1204,6 +1204,11 @@ private void LogBulkActivity(string category, string message)
                 if (msg == null) return;
 
                 string cmd = GetString(msg, "command");
+                if (!HasCurrentAccountData && IsAccountDataCommand(cmd))
+                {
+                    SendToast("warn", "Не удалось подтвердить текущий аккаунт Steam. Данные не изменены.");
+                    return;
+                }
 
                 switch (cmd)
                 {
@@ -2286,6 +2291,11 @@ private void LogBulkActivity(string category, string message)
 
         private async Task HandleStartBulkQueueAsync(string operation)
         {
+            if (!HasCurrentAccountData)
+            {
+                SendToast("warn", "Не удалось подтвердить текущий аккаунт Steam.");
+                return;
+            }
             if (!IsSteamClientRunning())
             {
                 SendToast("error", "Для массовой обработки необходимо запустить клиент Steam.");
@@ -2866,6 +2876,7 @@ private void LogBulkActivity(string category, string message)
 
         private void SaveSchedulerData()
         {
+            if (!HasCurrentAccountData) return;
             TryWriteJson(_schedulePath, _schedules);
             TryWriteJson(_historyPath, _history.Take(100).ToList());
         }
@@ -3082,6 +3093,11 @@ private void LogBulkActivity(string category, string message)
 
         private async Task HandleStartChainAsync()
         {
+            if (!HasCurrentAccountData)
+            {
+                SendToast("warn", "Не удалось подтвердить текущий аккаунт Steam.");
+                return;
+            }
             if (!IsSteamClientRunning())
             {
                 SendToast("error", "Для запуска цепочки необходимо запустить клиент Steam.");
@@ -5077,7 +5093,7 @@ private void LogBulkActivity(string category, string message)
 
         private void SaveLibraryCache()
         {
-            TryWriteJson(_libraryCachePath, _library);
+            if (HasCurrentAccountData) TryWriteJson(_libraryCachePath, _library);
         }
 
         private void UpdateLibraryAchievementSnapshot(uint appId)
@@ -5556,6 +5572,24 @@ private void LogBulkActivity(string category, string message)
                     lastPlayed = game.LastPlayed
                 }).ToList()
             });
+        }
+
+        private static bool IsAccountDataCommand(string command)
+        {
+            switch (command)
+            {
+                case "syncLibrary": case "selectLibraryGame": case "selectAllLibraryGames": case "clearLibrarySelection":
+                case "startBulkQueue": case "pauseBulkQueue": case "resumeBulkQueue": case "stopBulkQueue": case "saveBulkReport":
+                case "openGame": case "refreshGameStats": case "lockSelected": case "resetAllStats": case "runScheduler":
+                case "selectAllLocked": case "unselectAll": case "toggleSelect": case "setDelay": case "setExactTime":
+                case "applyPreset": case "sortAchievements": case "saveJson": case "loadJson":
+                case "addChainPlans": case "clearChain": case "startChain": case "moveChainItem": case "removeChainItem":
+                case "pauseChain": case "skipChainItem": case "saveSchedule": case "loadSchedule": case "deleteSchedule":
+                case "retryFailed": case "createSimpleSchedule":
+                    return true;
+                default:
+                    return false;
+            }
         }
 
         private static string GetString(Dictionary<string, object> dict, string key)
