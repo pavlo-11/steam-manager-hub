@@ -630,6 +630,7 @@
   const EN_BACKEND_TEXT = {
     'Открыто': 'Unlocked',
     'Закрыто': 'Locked',
+    'Состояние недоступно': 'State unavailable',
     'pending': 'Pending',
     'running': 'Running',
     'completed': 'Completed',
@@ -754,7 +755,7 @@
     "Не удалось освободить Steam после операции SAM.": "Steam could not be released after the SAM operation.",
     "Операция Steam прервана. Проверьте соединение и состояние ASF.": "Steam operation interrupted. Check the connection and ASF status.",
     "Не удалось прочитать настройки ASF.": "Could not read ASF settings.",
-    "Подготовка к фарму": "Preparing to farm",
+    "Проверка очереди фарма": "Checking the farming queue",
     "ASF запущен из SAM": "ASF started by SAM",
     "ASF уже запущен": "ASF is already running",
     "ASF не запущен": "ASF is not running",
@@ -1230,8 +1231,12 @@
   }
 
   function statusBadgeHtml(kind, text) {
-    const map = { unlocked: 'green', queued: 'blue', countdown: 'amber', error: 'red', locked: 'slate' };
+    const map = { unlocked: 'green', queued: 'blue', countdown: 'amber', error: 'red', locked: 'slate', unknown: 'amber' };
     return `<span class="badge ${map[kind] || 'slate'}">${esc(localizeBackendText(text))}</span>`;
+  }
+
+  function achievementStateKnown(item) {
+    return item && item.stateKnown !== false && item.isUnlocked != null;
   }
 
   function renderAchievements(payload) {
@@ -1269,8 +1274,9 @@
     const dict = currentDict();
 
     const visible = state.achievements.filter(x => {
-      if (state.achFilter === 'locked' && x.isUnlocked) return false;
-      if (state.achFilter === 'unlocked' && !x.isUnlocked) return false;
+      const known = achievementStateKnown(x);
+      if (state.achFilter === 'locked' && (!known || x.isUnlocked)) return false;
+      if (state.achFilter === 'unlocked' && (!known || !x.isUnlocked)) return false;
       if (state.achFilter === 'hidden' && !x.isHidden) return false;
       if (q) {
         const masked = x.isHidden && !x.isUnlocked && maskGlobal && !x.isSpoilerRevealed;
@@ -1282,12 +1288,14 @@
 
     $('ach-empty').hidden = visible.length > 0;
     tbody.innerHTML = visible.map(x => {
+      const known = achievementStateKnown(x);
+      const unlocked = known && x.isUnlocked;
       const masked = x.isHidden && !x.isUnlocked && maskGlobal && !x.isSpoilerRevealed;
-      const hash = x.isUnlocked ? (x.iconUnlockedHash || x.iconLockedHash) : (x.iconLockedHash || x.iconUnlockedHash);
+      const hash = unlocked ? (x.iconUnlockedHash || x.iconLockedHash) : (x.iconLockedHash || x.iconUnlockedHash);
       const imgUrl = !masked ? achIconUrl(state.achAppId, hash) : '';
       const rarity = x.globalPercent != null ? `<span class="badge blue">${Number(x.globalPercent).toFixed(1)}%</span>` : '';
       const hidBadge = x.isHidden ? `<span class="badge amber">${esc(dict.hiddenBadge)}</span>` : '';
-      const eyeBtn = (x.isHidden && !x.isUnlocked && maskGlobal)
+      const eyeBtn = (x.isHidden && !unlocked && maskGlobal)
         ? `<button class="eye-btn" type="button" data-eye="${esc(x.apiName)}">${x.isSpoilerRevealed ? esc(dict.spoilerHide) : esc(dict.spoilerShow)}</button>` : '';
       const safeId = esc(x.apiName);
       const delayValue = state.timeInputDrafts.get(`delay:${x.apiName}`) ?? x.delayText ?? '00:15';
@@ -1295,14 +1303,14 @@
       const delayInvalid = !isValidDelay(delayValue);
       const exactInvalid = !isValidExactTime(exactValue);
 
-      return `<tr class="${x.isUnlocked ? 'is-unlocked' : ''}" data-api="${safeId}">` +
-        `<td class="col-chk"><input type="checkbox" data-chk="${safeId}" ${x.isSelected ? 'checked' : ''}></td>` +
+      return `<tr class="${unlocked ? 'is-unlocked' : ''}" data-api="${safeId}">` +
+        `<td class="col-chk"><input type="checkbox" data-chk="${safeId}" ${x.isSelected ? 'checked' : ''} ${!known ? 'disabled' : ''}></td>` +
         `<td class="col-idx" data-cell="q">${esc(x.queueOrder || '—')}</td>` +
         `<td class="col-icon"><div class="ach-icon-box" data-cell="icon">${imgUrl ? `<img loading="lazy" src="${imgUrl}" alt="">` : (masked ? '<span>?</span>' : '')}</div></td>` +
         `<td><div class="ach-title-line"><strong>${esc(masked ? dict.hiddenAchievementTitle : x.name)}</strong>${rarity}${hidBadge}${eyeBtn}</div>` +
         `<div class="ach-desc">${esc(masked ? dict.spoilerHelp : (x.description || x.apiName))}</div></td>` +
-        `<td class="col-delay"><input class="tbl-input" type="text" inputmode="text" autocomplete="off" data-delay="${safeId}" aria-invalid="${delayInvalid}" value="${esc(delayValue)}" placeholder="${esc(dict.schedulerDelayPlaceholder)}" title="${esc(dict.schedulerDelayHelp)}" ${x.isUnlocked ? 'disabled' : ''}></td>` +
-        `<td class="col-exact"><input class="tbl-input" type="text" inputmode="text" autocomplete="off" data-exact="${safeId}" aria-invalid="${exactInvalid}" value="${esc(exactValue)}" placeholder="${esc(dict.schedulerExactPlaceholder)}" title="${esc(dict.schedulerExactHelp)}" ${x.isUnlocked ? 'disabled' : ''}></td>` +
+        `<td class="col-delay"><input class="tbl-input" type="text" inputmode="text" autocomplete="off" data-delay="${safeId}" aria-invalid="${delayInvalid}" value="${esc(delayValue)}" placeholder="${esc(dict.schedulerDelayPlaceholder)}" title="${esc(dict.schedulerDelayHelp)}" ${!known || unlocked ? 'disabled' : ''}></td>` +
+        `<td class="col-exact"><input class="tbl-input" type="text" inputmode="text" autocomplete="off" data-exact="${safeId}" aria-invalid="${exactInvalid}" value="${esc(exactValue)}" placeholder="${esc(dict.schedulerExactPlaceholder)}" title="${esc(dict.schedulerExactHelp)}" ${!known || unlocked ? 'disabled' : ''}></td>` +
         `<td class="col-move"><div class="move-btns"><button class="icon-btn" type="button" data-move="${safeId}" data-dir="-1">↑</button><button class="icon-btn" type="button" data-move="${safeId}" data-dir="1">↓</button></div></td>` +
         `<td class="col-status" data-cell="status">${statusBadgeHtml(x.statusKind, x.status)}</td></tr>`;
     }).join('');
@@ -1323,13 +1331,16 @@
 
   function updateAchCounters() {
     const total = state.achievements.length;
-    const unlocked = state.achievements.filter(x => x.isUnlocked).length;
+    const knownItems = state.achievements.filter(achievementStateKnown);
+    const unlocked = knownItems.filter(x => x.isUnlocked).length;
+    const unknown = total - knownItems.length;
     const hidden = state.achievements.filter(x => x.isHidden).length;
     $('ach-stat-total').textContent = total;
     $('ach-stat-unlocked').textContent = unlocked;
-    $('ach-stat-locked').textContent = total - unlocked;
+    $('ach-stat-locked').textContent = unknown ? `${knownItems.length - unlocked} + ?` : total - unlocked;
     $('ach-stat-hidden').textContent = hidden;
-    $('ach-game-prog-bar').style.width = total > 0 ? `${(unlocked / total * 100).toFixed(1)}%` : '0%';
+    $('ach-game-prog-bar').style.width = total > 0 && unknown === 0 ? `${(unlocked / total * 100).toFixed(1)}%` : '0%';
+    $('ach-game-prog-bar').title = unknown ? `${unknown} ${currentDict().achievementsUnavailable || 'achievement states unavailable'}` : '';
   }
 
   function applyTimelineDelta(data) {
@@ -1348,7 +1359,8 @@
       const tr = tbody.querySelector(`tr[data-api="${CSS.escape(a.apiName)}"]`);
       if (!tr) return;
       const chk = tr.querySelector('[data-chk]');
-      if (chk) chk.checked = Boolean(r.isSelected);
+      const known = achievementStateKnown(a);
+      if (chk) { chk.checked = Boolean(r.isSelected); chk.disabled = !known; }
       const q = tr.querySelector('[data-cell="q"]');
       if (q) q.textContent = r.queueOrder || '—';
       const st = tr.querySelector('[data-cell="status"]');
@@ -1361,6 +1373,7 @@
         && delayDraftSeconds === serverDelaySeconds)
         state.timeInputDrafts.delete(delayKey);
       const d = tr.querySelector('[data-delay]');
+      if (d) d.disabled = !known || Boolean(a.isUnlocked);
       if (d && document.activeElement !== d && !state.timeInputDrafts.has(delayKey))
         d.value = r.delayText || '00:15';
 
@@ -1372,6 +1385,7 @@
         && exactDraftSeconds === serverExactSeconds)
         state.timeInputDrafts.delete(exactKey);
       const ex = tr.querySelector('[data-exact]');
+      if (ex) ex.disabled = !known || Boolean(a.isUnlocked);
       if (ex && document.activeElement !== ex && !state.timeInputDrafts.has(exactKey))
         ex.value = r.exactTime || '';
     });
@@ -1382,17 +1396,19 @@
     if (!a) return;
     const spoilerChanged = a.isSpoilerRevealed !== data.isSpoilerRevealed;
     a.status = data.status; a.statusKind = data.statusKind;
-    a.isUnlocked = data.isUnlocked; a.isSelected = data.isSelected;
+    a.isUnlocked = data.isUnlocked; a.stateKnown = data.stateKnown; a.isSelected = data.isSelected;
     a.isSpoilerRevealed = data.isSpoilerRevealed;
     updateAchCounters();
     if (spoilerChanged) { renderAchievements(); return; }
     const tr = $('ach-tbody').querySelector(`tr[data-api="${CSS.escape(data.apiName)}"]`);
     if (!tr) return;
-    tr.classList.toggle('is-unlocked', Boolean(a.isUnlocked));
+    const known = achievementStateKnown(a);
+    tr.classList.toggle('is-unlocked', known && Boolean(a.isUnlocked));
     const st = tr.querySelector('[data-cell="status"]');
     if (st) st.innerHTML = statusBadgeHtml(a.statusKind, a.status);
     const chk = tr.querySelector('[data-chk]');
-    if (chk) chk.checked = Boolean(a.isSelected);
+    if (chk) { chk.checked = Boolean(a.isSelected); chk.disabled = !known; }
+    tr.querySelectorAll('[data-delay], [data-exact]').forEach(input => { input.disabled = !known || Boolean(a.isUnlocked); });
   }
 
   function renderChain() {
@@ -1589,8 +1605,10 @@
     const prompt = d.snapshot;
     const progress = d.launchProgress;
     const trustworthy = !['offline', 'lost', 'checking', 'error'].includes(steamActivity?.view.Kind);
-    const farm = steamActivity?.view.Kind === 'preparing' && steamActivity.view.Account === d.key
-      ? 'Подготовка к фарму' : prompt.Farm;
+    const activityKind = steamActivity?.view.Account === d.key ? steamActivity.view.Kind : '';
+    const english = document.documentElement.lang === 'en';
+    const farm = activityKind === 'toAsf' ? (english ? 'Switching to ASF…' : 'Переключение на ASF…')
+      : activityKind === 'preparing' ? (english ? 'Checking farm queue' : 'Проверка очереди фарма') : prompt.Farm;
     let launchLine = d.launch || d.process;
     let initialSetupHelp = '';
     if (progress?.IsPending) {
@@ -1674,10 +1692,10 @@
       idle: ['Steam подключён', 'Steam connected', 'Нет активных операций', 'No active operations'],
       farm: ['Фарм карточек ASF', 'ASF card farming', 'Фарм активен', 'Farming active'],
       sam: ['Активная операция SAM', 'SAM operation in progress', 'Работа с достижениями', 'Working on achievements'],
-      toSam: ['Переключение на SAM', 'Switching to SAM', 'Действие принято. Ожидается завершение фарма и освобождение аккаунта.', 'Action accepted. Waiting for farming to stop and release the account.'],
-      toAsf: ['Переключение на ASF', 'Switching to ASF', 'Ожидается завершение операции SAM и готовность ASF.', 'Waiting for SAM to finish and ASF to become ready.'],
+      toSam: ['Переключение на SAM…', 'Switching to SAM…', '', ''],
+      toAsf: ['Переключение на ASF…', 'Switching to ASF…', '', ''],
       occupied: ['Ожидание освобождения аккаунта Steam', 'Waiting for Steam to release the account', 'Steam ещё не завершил предыдущую игровую сессию. Фарм начнётся автоматически после освобождения аккаунта.', 'Steam is still closing the previous game session. Farming will begin automatically when the account is free.'],
-      preparing: ['Подготовка к фарму', 'Preparing to farm', 'ASF проверяет готовность аккаунта. Обычно это занимает около минуты, но время может отличаться. Фарм начнётся автоматически.', 'ASF is checking whether the account is ready. This usually takes about a minute, but the time can vary. Farming will start automatically.'],
+      preparing: ['Проверка очереди фарма', 'Checking the farming queue', 'ASF проверяет очередь. Фарм начнётся автоматически.', 'ASF is checking its queue. Farming will start automatically.'],
       paused: ['ASF на паузе', 'ASF paused', 'Фарм приостановлен', 'Farming is paused'],
       reconnecting: ['Восстановление соединения', 'Reconnecting', 'ASF восстанавливает подключение к Steam', 'ASF is reconnecting to Steam'],
       lost: ['Связь со Steam потеряна', 'Steam connection lost', 'Фарм не подтверждён', 'Farming is unconfirmed'],
@@ -1689,13 +1707,30 @@
     };
     const kind = Date.now() - current.Observed > 12000 ? 'checking' : current.Kind;
     const label = labels[kind] || labels.checking;
-    const elapsed = kind === current.Kind && Number.isFinite(current.Since) ? Math.max(0, Math.floor((Date.now() - current.Since) / 1000)) : null;
-    const counter = elapsed === null ? '' : ' — ' + String(Math.floor(elapsed / 60)).padStart(2, '0') + ':' + String(elapsed % 60).padStart(2, '0');
+    const elapsed = ['toSam', 'toAsf'].includes(kind) && kind === current.Kind && Number.isFinite(current.Since)
+      ? Math.max(0, Math.floor((Date.now() - current.Since) / 1000)) : null;
+    const counter = elapsed === null || elapsed <= 10 ? '' : ' — ' + String(Math.floor(elapsed / 60)).padStart(2, '0') + ':' + String(elapsed % 60).padStart(2, '0');
     $('steam-card').dataset.activity = kind;
     const title = $('steam-activity');
     if (title.textContent !== label[english ? 1 : 0] + counter) title.textContent = label[english ? 1 : 0] + counter;
     const detail = $('steam-activity-detail');
-    detail.textContent = label[english ? 3 : 2];
+    const switchPhase = current.Phase || 'checking';
+    const switchReasons = {
+      toSam: english ? 'Waiting for ASF to stop farming and release the Steam session.' : 'Ожидается остановка фарма ASF и освобождение Steam-сессии.',
+      sam: english ? 'SAM is still finishing its Steam operation and releasing the session.' : 'SAM завершает операцию Steam и освобождает сессию.',
+      occupied: english ? 'Steam has not released the account yet; ASF is waiting for the session to become available.' : 'Steam ещё не освободил аккаунт; ASF ждёт доступности сессии.',
+      preparing: english ? 'ASF is checking the farming queue after the session was released.' : 'После освобождения сессии ASF проверяет очередь фарма.',
+      connected: english ? 'ASF is connected to Steam but has not confirmed farming yet.' : 'ASF подключён к Steam, но ещё не подтвердил начало фарма.',
+      idle: english ? 'Waiting for ASF to report its current farming state.' : 'Ожидается, когда ASF сообщит актуальное состояние фарма.',
+      reconnecting: english ? 'ASF is reconnecting to Steam.' : 'ASF восстанавливает подключение к Steam.',
+      lost: english ? 'ASF has lost its Steam connection and is waiting to reconnect.' : 'ASF потерял соединение со Steam и ожидает переподключения.',
+      offline: english ? 'The internet connection is unavailable.' : 'Нет подключения к интернету.',
+      checking: english ? 'Waiting for a fresh ASF status from IPC.' : 'Ожидается актуальный статус ASF от IPC.',
+      error: english ? 'ASF status could not be read; check the IPC error above.' : 'Не удалось прочитать состояние ASF; проверьте ошибку IPC выше.'
+    };
+    detail.textContent = ['toSam', 'toAsf'].includes(kind) && elapsed !== null && elapsed > 10
+      ? switchReasons[kind === 'toSam' ? 'toSam' : switchPhase] || (english ? 'Waiting for ASF to confirm the farming state.' : 'Ожидается подтверждение состояния фарма от ASF.')
+      : label[english ? 3 : 2];
     detail.hidden = !detail.textContent;
     const cancel = $('steam-activity-cancel');
     cancel.hidden = kind !== current.Kind || !steamActivity.canCancel;
@@ -1714,8 +1749,13 @@
     else if (current.Kind === 'toSam') send('cancelSteamWait');
     renderSteamActivity();
   };
-  setInterval(() => renderSteamActivity(), 1000);
-  setInterval(() => renderAsfLiveStatus(), 1000);
+  function updateElapsedStatus() {
+    renderSteamActivity();
+    renderAsfLiveStatus();
+    const now = Date.now();
+    window.setTimeout(updateElapsedStatus, Math.max(25, 1000 - (now % 1000)));
+  }
+  updateElapsedStatus();
 
   function farmStartPending() {
     const view = steamActivity?.view;
