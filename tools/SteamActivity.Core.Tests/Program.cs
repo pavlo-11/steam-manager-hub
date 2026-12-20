@@ -21,10 +21,16 @@ namespace Sam.SteamActivity.Tests
                 SamIntegrationTests();
                 return _failed == 0 ? 0 : 1;
             }
+            if (args.Length == 1 && args[0] == "--game-time")
+            {
+                GameTimePreparationTests();
+                return _failed == 0 ? 0 : 1;
+            }
             if (args.Length == 2) return Child(args);
             ProcessTests();
             if (args.Length == 1) return _failed;
             CoreTests();
+            GameTimePreparationTests();
             SamIntegrationTests();
             Run("game-time to ASF asks for confirmation before acquiring Steam", () =>
             {

@@ -15,7 +15,7 @@
       gameTimeAddTitle: 'Добавить игры', gameTimeSortName: 'По названию', gameTimeSortPlaytime: 'По игровому времени',
       gameTimeSelected: 'Выбрано:', gameTimeCommonSettings: 'Параметры выбранных игр', gameTimeCommonHint: 'Общие для этого запуска',
       gameTimeByTime: 'По времени', gameTimeUntilGoal: 'До цели', gameTimeStartSelected: 'Запустить выбранные',
-      gameTimeStarting: 'Запускается…', gameTimeRunning: 'Активна', gameTimeAlreadyActive: 'Уже активна',
+      gameTimeStopping: 'Останавливается…', gameTimeStarting: 'Запускается…', gameTimeRunning: 'Активна', gameTimeAlreadyActive: 'Уже активна',
       gameTimeIndividual: 'Индивидуально', gameTimeUseCommon: 'Общие параметры', gameTimePerGame: 'Для этой игры', gameTimeTargetMode: 'Цель Steam',
       gameTimeShort1Hour: '1ч', gameTimeShort3Hours: '3ч', gameTimeShort8Hours: '8ч',
       gameTimeNew: 'Новая сессия', gameTimeChoose: 'Выбрать игру из библиотеки',
@@ -410,7 +410,7 @@
       gameTimeAddTitle: 'Add games', gameTimeSortName: 'By name', gameTimeSortPlaytime: 'By playtime',
       gameTimeSelected: 'Selected:', gameTimeCommonSettings: 'Selected game settings', gameTimeCommonHint: 'Shared for this launch',
       gameTimeByTime: 'By time', gameTimeUntilGoal: 'Until goal', gameTimeStartSelected: 'Start selected',
-      gameTimeStarting: 'Starting…', gameTimeRunning: 'Active', gameTimeAlreadyActive: 'Already active',
+      gameTimeStopping: 'Stopping…', gameTimeStarting: 'Starting…', gameTimeRunning: 'Active', gameTimeAlreadyActive: 'Already active',
       gameTimeIndividual: 'Per game', gameTimeUseCommon: 'Use shared settings', gameTimePerGame: 'This game', gameTimeTargetMode: 'Steam goal',
       gameTimeShort1Hour: '1h', gameTimeShort3Hours: '3h', gameTimeShort8Hours: '8h',
       gameTimeNew: 'New session', gameTimeChoose: 'Choose a game from your library',
@@ -2379,7 +2379,7 @@
             <option value="28800" ${option.mode === '28800' ? 'selected' : ''}>${esc(dict.gameTimeShort8Hours)}</option><option value="custom" ${custom ? 'selected' : ''}>${esc(dict.gameTimeCustom)}</option>
             <option value="0" ${option.mode === '0' ? 'selected' : ''}>${esc(dict.gameTimeUnlimited)}</option><option value="target" ${target ? 'selected' : ''}>${esc(dict.gameTimeTargetMode)}</option>
           </select></label>
-          <label data-game-time-custom-wrap="${id}" ${custom ? '' : 'hidden'}><span>${esc(dict.gameTimeCustomMinutes)}</span><input data-game-time-custom="${id}" class="text-input" type="number" min="1" max="43200" value="${Number(option.minutes) || 60}" /></label>
+          <label data-game-time-custom-wrap="${id}" ${custom ? '' : 'hidden'}><span>${esc(dict.gameTimeCustomMinutes)}</span><input data-game-time-custom="${id}" class="text-input" type="number" min="1" max="43200" value="${esc(option.minutes ?? '')}" /></label>
           <label data-game-time-target-wrap="${id}" ${target ? '' : 'hidden'}><span>${esc(dict.gameTimeTarget)}</span><input data-game-time-target="${id}" class="text-input" type="number" min="0.1" max="100000" step="0.1" value="${esc(option.target || '')}" placeholder="${esc(dict.gameTimeTargetPlaceholder)}" /></label>
         </div></details>`;
     }).join('');
@@ -2391,6 +2391,7 @@
     start.disabled = !ready;
     start.textContent = gameTimeView.busy ? dict.gameTimeBusy : dict.gameTimeStartSelected;
   }
+  const gameTimeStopsPending = new Set();
   function renderGameTimeClock() {
     const sessions = (gameTimeView.sessions || []).slice().sort((a, b) => Date.parse(a.startedUtc || '') - Date.parse(b.startedUtc || '') || Number(a.appId) - Number(b.appId));
     const host = $('gametime-sessions');
@@ -2443,7 +2444,10 @@
       }
       card.querySelector('.gametime-session-name').textContent = session.name || ('AppID ' + id);
       const status = card.querySelector('.gametime-session-status');
-      status.textContent = session.starting ? currentDict().gameTimeStarting : currentDict().gameTimeRunning;
+      const stopping = session.stopping || gameTimeView.stoppingAll || gameTimeStopsPending.has(id);
+      status.textContent = stopping ? currentDict().gameTimeStopping
+        : session.starting ? currentDict().gameTimeStarting : currentDict().gameTimeRunning;
+      card.querySelector('[data-game-time-stop]').disabled = Boolean(stopping);
       status.dataset.starting = String(Boolean(session.starting));
       card.querySelector('.gametime-steam-total').textContent = gameTimeHours(confirmed);
       card.querySelector('.gametime-elapsed').textContent = session.starting ? '—' : gameTimeClock(elapsed);
@@ -2521,25 +2525,31 @@
   $('gametime-start').addEventListener('click', () => {
     const ids = Array.from(gameTimeView.selectedGames).filter(id => !gameTimeView.sessions.some(session => Number(session.appId) === Number(id)));
     if (!ids.length || gameTimeView.busy) return;
-    const durationSeconds = gameTimeView.mode === 'target' ? 0
-      : gameTimeView.duration === 'custom' ? Math.max(1, Number($('gametime-custom-minutes').value) || 0) * 60 : Number(gameTimeView.duration);
-    const targetHours = gameTimeView.mode === 'target' ? $('gametime-target-hours').value.trim() : '';
-    if (gameTimeView.mode === 'target' && (!targetHours || Number(targetHours) <= 0 || Number(targetHours) > 100000)) { $('gametime-target-hours').focus(); return; }
-    const commands = ids.map(appId => {
+    const commands = [];
+    for (const appId of ids) {
       const individual = gameTimeView.perGame[appId];
-      let perDuration = durationSeconds, perTarget = targetHours;
-      if (individual && individual.mode !== 'common') {
-        perDuration = individual.mode === 'custom' ? Math.min(30 * 24 * 60 * 60, Math.max(60, Number(individual.minutes) * 60 || 3600)) : Number(individual.mode);
-        perTarget = individual.mode === 'target' ? String(individual.target || '').trim() : '';
+      const override = individual && individual.mode !== 'common' ? individual : null;
+      const duration = override ? override.mode : gameTimeView.duration;
+      const effectiveMode = override ? (override.mode === 'target' ? 'target' : 'time') : gameTimeView.mode;
+      const requiresTarget = effectiveMode === 'target';
+      const targetHours = requiresTarget ? String(override ? override.target : $('gametime-target-hours').value).trim() : '';
+      const minutes = duration === 'custom' && !requiresTarget
+        ? Number(override ? override.minutes : $('gametime-custom-minutes').value) : null;
+      const durationSeconds = requiresTarget ? 0 : minutes === null ? Number(duration) : minutes * 60;
+      const valid = requiresTarget
+        ? /^\d+(?:\.\d+)?$/.test(targetHours) && Number(targetHours) > 0 && Number(targetHours) <= 100000
+        : minutes !== null ? Number.isInteger(minutes) && minutes >= 1 && minutes <= 43200
+          : ['0', '3600', '10800', '28800'].includes(duration);
+      if (!valid) {
+        const name = gameTimeView.games.find(game => Number(game.appId) === appId)?.name || String(appId);
+        const en = document.documentElement.lang === 'en';
+        const message = requiresTarget
+          ? (en ? 'Enter a valid Steam playtime goal.' : 'Укажите корректную цель Steam.')
+          : (en ? 'Enter a duration between 1 and 43200 minutes.' : 'Укажите длительность от 1 до 43 200 минут.');
+        toast('warn', name + ' · ' + message);
+        return;
       }
-      return { appId, durationSeconds: perDuration, targetHours: perTarget, requiresTarget: gameTimeView.mode === 'target' || individual?.mode === 'target' };
-    });
-    const invalidTarget = commands.find(command => command.targetHours &&
-      (Number(command.targetHours) <= 0 || Number(command.targetHours) > 100000));
-    const emptyTarget = commands.find(command => command.requiresTarget && !command.targetHours);
-    if (invalidTarget || emptyTarget) {
-      toast('warn', document.documentElement.lang === 'en' ? 'Enter a valid Steam playtime goal for each selected game.' : 'Укажите корректную цель Steam для каждой выбранной игры.');
-      return;
+      commands.push({ appId, durationSeconds, targetHours });
     }
     gameTimeView.busy = true;
     $('gametime-add-modal').hidden = true;
@@ -2551,7 +2561,11 @@
   });
   $('gametime-sessions').addEventListener('click', e => {
     const stop = e.target.closest('[data-game-time-stop]');
-    if (stop) send('gameTimeStop', { appId: Number(stop.dataset.gameTimeStop), account: gameTimeView.account });
+    if (!stop || stop.disabled) return;
+    const appId = Number(stop.dataset.gameTimeStop);
+    gameTimeStopsPending.add(appId);
+    renderGameTimeClock();
+    send('gameTimeStop', { appId, account: gameTimeView.account });
   });
   $('gametime-stop-all').addEventListener('click', () => send('gameTimeStopAll', { account: gameTimeView.account }));
 
