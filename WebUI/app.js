@@ -6,7 +6,8 @@
       navLibrary: 'Библиотека',
       navAchievements: 'Достижения',
       navChains: 'Цепочки планов',
-      navGameTime: 'Игровое время',
+      navGameTime: 'Игровое время · В разработке',
+      gameTimeDevTitle: 'В разработке',
       gameTimeTitle: 'Игровое время', gameTimeWaitingSteam: 'Проверяем Steam…',
       gameTimeSingleLimit: 'Одна активная игра', gameTimeActive: 'Активная сессия',
       gameTimeNew: 'Новая сессия', gameTimeChoose: 'Выбрать игру из библиотеки',
@@ -389,7 +390,8 @@
       navLibrary: 'Library',
       navAchievements: 'Achievements',
       navChains: 'Plan Chains',
-      navGameTime: 'Playtime',
+      navGameTime: 'Playtime · In development',
+      gameTimeDevTitle: 'In development',
       gameTimeTitle: 'Playtime', gameTimeWaitingSteam: 'Checking Steam…',
       gameTimeSingleLimit: 'One active game', gameTimeActive: 'Active session',
       gameTimeNew: 'New session', gameTimeChoose: 'Choose a game from your library',
@@ -1176,6 +1178,7 @@
 
   function setPage(p) {
     if (!document.getElementById(`view-${p}`)) return;
+    if (p === 'gametime') return;
     if (p === 'library' && state.shell.isGameMode) return;
     if (p === 'asf' && state.shell.isGameMode) return;
     if (p === 'gametime' && state.shell.isGameMode) return;

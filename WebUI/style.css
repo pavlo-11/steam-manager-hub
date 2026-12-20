@@ -95,6 +95,8 @@ svg { flex-shrink: 0; }
 }
 .nav-btn svg { width: 18px; height: 18px; opacity: .88; }
 .nav-btn:hover { background: var(--inset); color: var(--text); }
+.nav-btn:disabled { opacity: .58; cursor: not-allowed; }
+.nav-btn:disabled:hover { background: transparent; color: var(--text-sec); }
 .nav-btn.active {
   background: var(--accent-soft); color: var(--text);
   border-color: color-mix(in srgb, var(--accent) 42%, transparent);
