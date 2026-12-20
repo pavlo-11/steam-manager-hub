@@ -76,7 +76,7 @@ namespace SamModernScheduler1111
         private static string recoveredIpcPasswordConfigPath;
         private static DateTime recoveredIpcPasswordConfigWriteTime;
         private static string recoveredProtectedIpcPassword;
-        private static string BundledExecutablePath =>
+        internal static string BundledExecutablePath =>
             Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ASF", "ArchiSteamFarm.exe");
 
         internal static string ResolveExecutablePath(string path) =>
@@ -167,6 +167,10 @@ namespace SamModernScheduler1111
             return (configured, home);
         }
 
+        internal static bool IsBundledAsfExecutable(string executable) =>
+            !string.IsNullOrWhiteSpace(executable) &&
+            string.Equals(Path.GetFullPath(executable), Path.GetFullPath(BundledExecutablePath), StringComparison.OrdinalIgnoreCase);
+
         private string StartAsfProcess(string executablePath)
         {
             var launch = ResolveLaunchPaths(executablePath);
@@ -193,7 +197,7 @@ namespace SamModernScheduler1111
                 var workingDirectory = launch.Home;
                 string configDirectory = Path.Combine(workingDirectory, "config");
                 Directory.CreateDirectory(configDirectory);
-                if (string.Equals(fullPath, BundledExecutablePath, StringComparison.OrdinalIgnoreCase))
+                if (IsBundledAsfExecutable(fullPath))
                     InitializeBundledConfig(configDirectory);
                 RequireManualBots(configDirectory);
                 var start = new ProcessStartInfo
@@ -253,19 +257,46 @@ namespace SamModernScheduler1111
             }
         }
 
-        private static void InitializeBundledConfig(string directory)
+        internal static void InitializeBundledConfig(string directory)
         {
+            Directory.CreateDirectory(directory);
             string path = Path.Combine(directory, "ASF.json");
-            if (File.Exists(path)) return;
+            const string delayKey = "MinFarmingDelayAfterBlock";
+            string configuredMarker = Path.Combine(directory, ".sam-min-farming-delay-initialized");
+            bool applySamDefault = !File.Exists(configuredMarker);
+            var json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+            Dictionary<string, object> config;
+            if (File.Exists(path))
+            {
+                config = json.Deserialize<Dictionary<string, object>>(File.ReadAllText(path));
+                if (config == null) throw new InvalidDataException("ASF.json is not a JSON object.");
+            }
+            else
+            {
+                config = new Dictionary<string, object>(StringComparer.Ordinal)
+                {
+                    ["Headless"] = true,
+                    ["IPC"] = true,
+                    ["UpdateChannel"] = 0,
+                    ["UpdatePeriod"] = 0
+                };
+                applySamDefault = true;
+            }
+
+            string existingDelayKey = config.Keys.FirstOrDefault(key =>
+                string.Equals(key, delayKey, StringComparison.OrdinalIgnoreCase));
+            if (applySamDefault || existingDelayKey == null)
+                config[existingDelayKey ?? delayKey] = 5;
             string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
-                File.WriteAllText(temp, "{\"Headless\":true,\"IPC\":true,\"UpdateChannel\":0,\"UpdatePeriod\":0}",
-                    new UTF8Encoding(false));
-                try { File.Move(temp, path); }
-                catch (IOException) when (File.Exists(path)) { }
+                File.WriteAllText(temp, json.Serialize(config), new UTF8Encoding(false));
+                if (File.Exists(path)) File.Replace(temp, path, null);
+                else File.Move(temp, path);
+                if (!File.Exists(configuredMarker))
+                    File.WriteAllText(configuredMarker, "1", new UTF8Encoding(false));
             }
-            finally { File.Delete(temp); }
+            finally { if (File.Exists(temp)) File.Delete(temp); }
         }
 
         internal Settings PrepareBundledFirstRun(Settings saved)
@@ -1148,6 +1179,7 @@ namespace SamModernScheduler1111
         {
             public string Account { get; set; }
             public string Kind { get; set; }
+            public string Phase { get; set; }
             public long Observed { get; set; }
             public long? Since { get; set; }
             public long? FarmWaitSince { get; set; }
@@ -1193,8 +1225,8 @@ namespace SamModernScheduler1111
         internal static ActivityView BuildActivity(string account, AuthPrompt bot, bool runningAsf, bool steamClientConnected,
             bool? internet, bool samActive, string switching, long observed, ActivityView previous)
         {
-            string kind = internet == false && (steamClientConnected || runningAsf || samActive) ? "offline"
-                : switching ?? (samActive ? "sam"
+            string phase = internet == false && (steamClientConnected || runningAsf || samActive) ? "offline"
+                : (samActive ? "sam"
                 : !bot.Available ? (runningAsf && bot.Ipc != null ? "error" : steamClientConnected ? "idle" : "disconnected")
                 : bot.Steam == "Connected" && bot.Farm == "Farming" ? "farm"
                 : bot.Steam == "Connected" && bot.Farm == "Paused" ? "paused"
@@ -1206,17 +1238,22 @@ namespace SamModernScheduler1111
                         ? "lost" : "reconnecting")
                 : runningAsf && bot.Steam == "Unknown" ? "checking"
                 : steamClientConnected ? "idle" : "disconnected");
-            bool pendingFarm = kind == "occupied" || kind == "preparing";
-            bool timed = pendingFarm || kind == "toSam" || kind == "toAsf";
             bool sameAccount = previous?.Account == account && previous != null;
-            bool afterSamHandoff = kind == "toAsf" || pendingFarm && sameAccount &&
-                (previous.AfterSamHandoff || previous.Kind == "toAsf");
+            bool handoffCanContinue = phase != "farm" && phase != "paused" && phase != "disconnected" && phase != "error";
+            bool afterSamHandoff = handoffCanContinue && (switching == "toAsf" || sameAccount &&
+                (previous.AfterSamHandoff || previous.Kind == "toAsf"));
+            bool continueAsfSwitch = switching == null && afterSamHandoff &&
+                phase != "farm" && phase != "paused" && phase != "disconnected" && phase != "error";
+            string kind = switching ?? (continueAsfSwitch ? "toAsf" : phase);
+            bool pendingFarm = kind == "occupied" || kind == "preparing";
+            bool handoffPending = kind == "toAsf" && afterSamHandoff;
+            bool timed = pendingFarm || kind == "toSam" || kind == "toAsf";
             return new ActivityView
             {
-                Account = account, Kind = kind, Observed = observed,
+                Account = account, Kind = kind, Phase = phase, Observed = observed,
                 Since = timed ? (sameAccount && previous.Kind == kind ? previous.Since ?? observed : observed) : (long?)null,
                 // Cancel the same start if the release and preparation snapshots straddle a click.
-                FarmWaitSince = pendingFarm ? (sameAccount ? previous.FarmWaitSince ?? observed : observed) : (long?)null,
+                FarmWaitSince = pendingFarm || handoffPending ? (sameAccount ? previous.FarmWaitSince ?? observed : observed) : (long?)null,
                 AfterSamHandoff = afterSamHandoff
             };
         }

@@ -24,6 +24,25 @@ namespace Sam.SteamActivity.Tests
                 AsfIntegration.RequireManualBots(directory);
             }));
 
+            Run("bundled ASF receives a one-time five-second farming delay without replacing user settings", () => WithSettings((service, directory) =>
+            {
+                string configDirectory = Path.Combine(directory, "bundled-config");
+                Directory.CreateDirectory(configDirectory);
+                string configPath = Path.Combine(configDirectory, "ASF.json");
+                File.WriteAllText(configPath, "{\"IPCPassword\":\"preserve-me\",\"OtherSetting\":42,\"MinFarmingDelayAfterBlock\":60}");
+                AsfIntegration.InitializeBundledConfig(configDirectory);
+                string configured = File.ReadAllText(configPath);
+                Assert(configured.Contains("\"IPCPassword\":\"preserve-me\"") && configured.Contains("\"OtherSetting\":42") &&
+                    configured.Contains("\"MinFarmingDelayAfterBlock\":5"), "first managed launch did not apply 5 while preserving existing fields");
+                File.WriteAllText(configPath, configured.Replace("\"MinFarmingDelayAfterBlock\":5", "\"MinFarmingDelayAfterBlock\":60"));
+                AsfIntegration.InitializeBundledConfig(configDirectory);
+                Assert(File.ReadAllText(configPath).Contains("\"MinFarmingDelayAfterBlock\":60"),
+                    "manual return to standard delay was overwritten after initialization");
+                Assert(AsfIntegration.IsBundledAsfExecutable(AsfIntegration.BundledExecutablePath), "bundled executable was not recognized");
+                Assert(!AsfIntegration.IsBundledAsfExecutable(Path.Combine(directory, "external", "ArchiSteamFarm.exe")),
+                    "external ASF was recognized as bundled");
+            }));
+
             Run("background ASF launch tracks delayed IPC, loss and process exit", () => WithSettings((service, directory) =>
             {
                 string child = Path.Combine(directory, "ArchiSteamFarm.exe");
@@ -224,8 +243,20 @@ namespace Sam.SteamActivity.Tests
                     "toAsf", 1000, null);
                 var preparing = AsfIntegration.BuildActivity("12345", bot, true, true, true, false,
                     null, 2000, handoff);
-                Assert(preparing.Kind == "preparing" && preparing.AfterSamHandoff,
-                    "SAM-to-ASF preparation did not retain the handoff marker");
+                Assert(preparing.Kind == "toAsf" && preparing.Phase == "preparing" && preparing.AfterSamHandoff &&
+                    preparing.FarmWaitSince == handoff.Since, "SAM-to-ASF preparation did not retain a unified switch status and cancellation clock");
+                bot.PreparingFarm = false;
+                bot.IsPlayingPossible = false;
+                var occupied = AsfIntegration.BuildActivity("12345", bot, true, true, true, false,
+                    null, 3000, preparing);
+                Assert(occupied.Kind == "toAsf" && occupied.Phase == "occupied" && occupied.FarmWaitSince == handoff.Since,
+                    "Steam account release was shown as a separate state during the handoff");
+                bot.IsPlayingPossible = true;
+                bot.Farm = "Farming";
+                var farm = AsfIntegration.BuildActivity("12345", bot, true, true, true, false,
+                    null, 4000, occupied);
+                Assert(farm.Kind == "farm" && farm.FarmWaitSince == null && !farm.AfterSamHandoff,
+                    "confirmed farming did not immediately finish the switch status");
                 Assert(!AsfIntegration.BuildActivity("12345", bot, true, true, true, false,
                     null, 3000, null).AfterSamHandoff, "normal ASF preparation received the cooldown label");
             }));

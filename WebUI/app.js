@@ -755,7 +755,7 @@
     "Не удалось освободить Steam после операции SAM.": "Steam could not be released after the SAM operation.",
     "Операция Steam прервана. Проверьте соединение и состояние ASF.": "Steam operation interrupted. Check the connection and ASF status.",
     "Не удалось прочитать настройки ASF.": "Could not read ASF settings.",
-    "Подготовка к фарму": "Preparing to farm",
+    "Проверка очереди фарма": "Checking the farming queue",
     "ASF запущен из SAM": "ASF started by SAM",
     "ASF уже запущен": "ASF is already running",
     "ASF не запущен": "ASF is not running",
@@ -1605,8 +1605,10 @@
     const prompt = d.snapshot;
     const progress = d.launchProgress;
     const trustworthy = !['offline', 'lost', 'checking', 'error'].includes(steamActivity?.view.Kind);
-    const farm = steamActivity?.view.Kind === 'preparing' && steamActivity.view.Account === d.key
-      ? 'Подготовка к фарму' : prompt.Farm;
+    const activityKind = steamActivity?.view.Account === d.key ? steamActivity.view.Kind : '';
+    const english = document.documentElement.lang === 'en';
+    const farm = activityKind === 'toAsf' ? (english ? 'Switching to ASF…' : 'Переключение на ASF…')
+      : activityKind === 'preparing' ? (english ? 'Checking farm queue' : 'Проверка очереди фарма') : prompt.Farm;
     let launchLine = d.launch || d.process;
     let initialSetupHelp = '';
     if (progress?.IsPending) {
@@ -1690,10 +1692,10 @@
       idle: ['Steam подключён', 'Steam connected', 'Нет активных операций', 'No active operations'],
       farm: ['Фарм карточек ASF', 'ASF card farming', 'Фарм активен', 'Farming active'],
       sam: ['Активная операция SAM', 'SAM operation in progress', 'Работа с достижениями', 'Working on achievements'],
-      toSam: ['Переключение на SAM', 'Switching to SAM', 'Действие принято. Ожидается завершение фарма и освобождение аккаунта.', 'Action accepted. Waiting for farming to stop and release the account.'],
-      toAsf: ['Переключение на ASF', 'Switching to ASF', 'Ожидается завершение операции SAM и готовность ASF.', 'Waiting for SAM to finish and ASF to become ready.'],
+      toSam: ['Переключение на SAM…', 'Switching to SAM…', '', ''],
+      toAsf: ['Переключение на ASF…', 'Switching to ASF…', '', ''],
       occupied: ['Ожидание освобождения аккаунта Steam', 'Waiting for Steam to release the account', 'Steam ещё не завершил предыдущую игровую сессию. Фарм начнётся автоматически после освобождения аккаунта.', 'Steam is still closing the previous game session. Farming will begin automatically when the account is free.'],
-      preparing: ['Подготовка к фарму', 'Preparing to farm', 'ASF проверяет готовность аккаунта. Обычно это занимает около минуты, но время может отличаться. Фарм начнётся автоматически.', 'ASF is checking whether the account is ready. This usually takes about a minute, but the time can vary. Farming will start automatically.'],
+      preparing: ['Проверка очереди фарма', 'Checking the farming queue', 'ASF проверяет очередь. Фарм начнётся автоматически.', 'ASF is checking its queue. Farming will start automatically.'],
       paused: ['ASF на паузе', 'ASF paused', 'Фарм приостановлен', 'Farming is paused'],
       reconnecting: ['Восстановление соединения', 'Reconnecting', 'ASF восстанавливает подключение к Steam', 'ASF is reconnecting to Steam'],
       lost: ['Связь со Steam потеряна', 'Steam connection lost', 'Фарм не подтверждён', 'Farming is unconfirmed'],
@@ -1705,20 +1707,29 @@
     };
     const kind = Date.now() - current.Observed > 12000 ? 'checking' : current.Kind;
     const label = labels[kind] || labels.checking;
-    const elapsed = kind === current.Kind && Number.isFinite(current.Since) ? Math.max(0, Math.floor((Date.now() - current.Since) / 1000)) : null;
-    const counter = elapsed === null ? '' : ' — ' + String(Math.floor(elapsed / 60)).padStart(2, '0') + ':' + String(elapsed % 60).padStart(2, '0');
+    const elapsed = ['toSam', 'toAsf'].includes(kind) && kind === current.Kind && Number.isFinite(current.Since)
+      ? Math.max(0, Math.floor((Date.now() - current.Since) / 1000)) : null;
+    const counter = elapsed === null || elapsed <= 10 ? '' : ' — ' + String(Math.floor(elapsed / 60)).padStart(2, '0') + ':' + String(elapsed % 60).padStart(2, '0');
     $('steam-card').dataset.activity = kind;
     const title = $('steam-activity');
     if (title.textContent !== label[english ? 1 : 0] + counter) title.textContent = label[english ? 1 : 0] + counter;
     const detail = $('steam-activity-detail');
-    detail.textContent = kind === 'preparing'
-      ? current.AfterSamHandoff
-        ? (english
-          ? 'After SAM releases the Steam session, ASF may wait for LoggedInElsewhere recovery (60 seconds by default). This is ASF’s configured safeguard.'
-          : 'После освобождения Steam-сессии SAM ASF может ждать восстановления после LoggedInElsewhere (по умолчанию 60 секунд). Это штатная настройка ASF.')
-        : (english
-          ? 'ASF is preparing its card queue. The time depends on Steam and is not a fixed SAM delay. Farming starts automatically.'
-          : 'ASF подготавливает очередь карточек. Время зависит от Steam; это не фиксированная задержка SAM. Фарм начнётся автоматически.')
+    const switchPhase = current.Phase || 'checking';
+    const switchReasons = {
+      toSam: english ? 'Waiting for ASF to stop farming and release the Steam session.' : 'Ожидается остановка фарма ASF и освобождение Steam-сессии.',
+      sam: english ? 'SAM is still finishing its Steam operation and releasing the session.' : 'SAM завершает операцию Steam и освобождает сессию.',
+      occupied: english ? 'Steam has not released the account yet; ASF is waiting for the session to become available.' : 'Steam ещё не освободил аккаунт; ASF ждёт доступности сессии.',
+      preparing: english ? 'ASF is checking the farming queue after the session was released.' : 'После освобождения сессии ASF проверяет очередь фарма.',
+      connected: english ? 'ASF is connected to Steam but has not confirmed farming yet.' : 'ASF подключён к Steam, но ещё не подтвердил начало фарма.',
+      idle: english ? 'Waiting for ASF to report its current farming state.' : 'Ожидается, когда ASF сообщит актуальное состояние фарма.',
+      reconnecting: english ? 'ASF is reconnecting to Steam.' : 'ASF восстанавливает подключение к Steam.',
+      lost: english ? 'ASF has lost its Steam connection and is waiting to reconnect.' : 'ASF потерял соединение со Steam и ожидает переподключения.',
+      offline: english ? 'The internet connection is unavailable.' : 'Нет подключения к интернету.',
+      checking: english ? 'Waiting for a fresh ASF status from IPC.' : 'Ожидается актуальный статус ASF от IPC.',
+      error: english ? 'ASF status could not be read; check the IPC error above.' : 'Не удалось прочитать состояние ASF; проверьте ошибку IPC выше.'
+    };
+    detail.textContent = ['toSam', 'toAsf'].includes(kind) && elapsed !== null && elapsed > 10
+      ? switchReasons[kind === 'toSam' ? 'toSam' : switchPhase] || (english ? 'Waiting for ASF to confirm the farming state.' : 'Ожидается подтверждение состояния фарма от ASF.')
       : label[english ? 3 : 2];
     detail.hidden = !detail.textContent;
     const cancel = $('steam-activity-cancel');

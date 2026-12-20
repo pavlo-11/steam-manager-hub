@@ -3837,6 +3837,7 @@ private void LogBulkActivity(string category, string message)
 
         private bool _asfPageBusy;
         private bool _asfSnapshotPending;
+        private bool _asfSnapshotRefreshRequested;
         private long _asfPageRevision;
         private AsfIntegration.ActivityView _activityView;
         private CancellationTokenSource _steamSwitchWait;
@@ -3960,7 +3961,12 @@ private void LogBulkActivity(string category, string message)
 
         private async Task SendAsfSnapshotAsync()
         {
-            if (_asfSnapshotPending || _isClosing) return;
+            if (_isClosing) return;
+            if (_asfSnapshotPending)
+            {
+                _asfSnapshotRefreshRequested = true;
+                return;
+            }
             var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             if (!_isHubWindow)
             {
@@ -4031,7 +4037,15 @@ private void LogBulkActivity(string category, string message)
                     PostActivity(_activityView);
                 }
             }
-            finally { _asfSnapshotPending = false; }
+            finally
+            {
+                _asfSnapshotPending = false;
+                if (_asfSnapshotRefreshRequested && !_isClosing)
+                {
+                    _asfSnapshotRefreshRequested = false;
+                    await SendAsfSnapshotAsync();
+                }
+            }
         }
 
         private bool HasAsfSwitchConflict(string bot)
@@ -4243,7 +4257,12 @@ private void LogBulkActivity(string category, string message)
                         "ASF action failed (" + ex.GetType().Name + ").");
                 PostJson(new { type = "asfPage", requestId, revision, data = new { error } });
             }
-            finally { _asfPageBusy = false; }
+            finally
+            {
+                _asfPageBusy = false;
+                if (command == "asfControl" && !_isClosing)
+                    await SendAsfSnapshotAsync();
+            }
         }
 
         private string AsfPageText(string russian, string english) =>
