@@ -392,12 +392,16 @@ namespace Sam.SteamActivity.Tests
                     Throws<IOException>(() => service.Save(new AsfIntegration.Settings()));
                 service.Save(new AsfIntegration.Settings());
             }));
-            Run("SAM settings reject multiple Steam accounts", () => WithSettings((service, directory) =>
+            Run("SAM settings retain distinct bots and reject duplicate bot bindings", () => WithSettings((service, directory) =>
             {
                 var settings = service.Load();
                 settings.Bindings.Add("12345", "SandboxBot");
-                settings.Bindings.Add("54321", "sandboxbot");
-                Throws<InvalidDataException>(() => service.Save(settings));
+                settings.Bindings.Add("54321", "OtherBot");
+                service.Save(settings);
+                var saved = service.Load();
+                Assert(saved.Bindings.Count == 2 && saved.Bindings["54321"] == "OtherBot", "keeps distinct bot bindings");
+                saved.Bindings["54321"] = "sandboxbot";
+                Throws<InvalidOperationException>(() => service.Save(saved));
             }));
             Run("SAM rejects stale settings edits and malformed JSON", () => WithSettings((service, directory) =>
             {

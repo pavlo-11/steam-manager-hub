@@ -6,7 +6,7 @@
       navLibrary: 'Библиотека',
       navAchievements: 'Достижения',
       navChains: 'Цепочки планов',
-      navGameTime: 'Игровое время · В разработке',
+      navGameTime: 'Игровое время',
       gameTimeDevTitle: 'В разработке',
       gameTimeTitle: 'Игровое время', gameTimeWaitingSteam: 'Проверяем Steam…',
       gameTimeSingleLimit: 'Одна активная игра', gameTimeActive: 'Активная сессия',
@@ -393,7 +393,7 @@
       navLibrary: 'Library',
       navAchievements: 'Achievements',
       navChains: 'Plan Chains',
-      navGameTime: 'Playtime · In development',
+      navGameTime: 'Playtime',
       gameTimeDevTitle: 'In development',
       gameTimeTitle: 'Playtime', gameTimeWaitingSteam: 'Checking Steam…',
       gameTimeSingleLimit: 'One active game', gameTimeActive: 'Active session',
@@ -1184,7 +1184,6 @@
 
   function setPage(p) {
     if (!document.getElementById(`view-${p}`)) return;
-    if (p === 'gametime') return;
     if (p === 'library' && state.shell.isGameMode) return;
     if (p === 'asf' && state.shell.isGameMode) return;
     if (p === 'gametime' && state.shell.isGameMode) return;
@@ -2422,6 +2421,8 @@
       idle: ['Steam подключён', 'Steam connected', 'Нет активных операций', 'No active operations'],
       farm: ['Фарм карточек ASF', 'ASF card farming', 'Фарм активен', 'Farming active'],
       sam: ['Активная операция SAM', 'SAM operation in progress', 'Работа с достижениями', 'Working on achievements'],
+      gameTimeStarting: ['Запуск игрового времени…', 'Starting playtime…', 'Ожидаем подтверждения Steam', 'Waiting for Steam'],
+      gameTimeError: ['Ошибка игрового времени', 'Playtime error', '', ''],
       gameTime: ['Игровое время', 'Playtime session', 'SAM удерживает игровой контекст Steam', 'SAM is holding a Steam game context'],
       toSam: ['Переключение на SAM…', 'Switching to SAM…', '', ''],
       toAsf: ['Переключение на ASF…', 'Switching to ASF…', '', ''],
@@ -2463,6 +2464,9 @@
     detail.textContent = ['toSam', 'toAsf'].includes(kind) && elapsed !== null && elapsed > 10
       ? switchReasons[kind === 'toSam' ? 'toSam' : switchPhase] || (english ? 'Waiting for ASF to confirm the farming state.' : 'Ожидается подтверждение состояния фарма от ASF.')
       : label[english ? 3 : 2];
+    if (kind === 'gameTime' && current.GameName && Number.isFinite(current.Since))
+      detail.textContent = current.GameName + ' · ' + gameTimeClock((Date.now() - current.Since) / 1000);
+    if (kind === 'gameTimeError') detail.textContent = current.Detail || '';
     detail.hidden = !detail.textContent;
     const cancel = $('steam-activity-cancel');
     cancel.hidden = kind !== current.Kind || !steamActivity.canCancel;

@@ -1200,6 +1200,8 @@ namespace SamModernScheduler1111
             public string Account { get; set; }
             public string Kind { get; set; }
             public string Phase { get; set; }
+            public string GameName { get; set; }
+            public string Detail { get; set; }
             public long Observed { get; set; }
             public long? Since { get; set; }
             public long? FarmWaitSince { get; set; }
