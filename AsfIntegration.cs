@@ -246,6 +246,40 @@ namespace SamModernScheduler1111
             finally { File.Delete(temp); }
         }
 
+        internal Settings PrepareBundledFirstRun(Settings saved)
+        {
+            if (File.Exists(SettingsPath) || AnyAsfProcessRunning() || !File.Exists(BundledExecutablePath)) return saved;
+            string directory = Path.Combine(Path.GetDirectoryName(BundledExecutablePath), "config");
+            if (Directory.Exists(directory) && Directory.EnumerateFileSystemEntries(directory).Any()) return saved;
+            Directory.CreateDirectory(directory);
+            string configPath = Path.Combine(directory, "ASF.json");
+            byte[] secret = new byte[32];
+            using (var random = RandomNumberGenerator.Create()) random.GetBytes(secret);
+            string ipcPassword = Convert.ToBase64String(secret);
+            Array.Clear(secret, 0, secret.Length);
+            var settings = new Settings { Enabled = true };
+            settings.SetPassword(ipcPassword);
+            string temporary = configPath + "." + Guid.NewGuid().ToString("N");
+            try
+            {
+                var config = new { Headless = true, IPC = true, IPCPassword = ipcPassword, UpdateChannel = 0, UpdatePeriod = 0 };
+                File.WriteAllText(temporary, new JavaScriptSerializer().Serialize(config), new UTF8Encoding(false));
+                File.Move(temporary, configPath);
+                try { Save(settings, saved); }
+                catch
+                {
+                    if (!File.Exists(SettingsPath) && File.Exists(configPath)) File.Delete(configPath);
+                    throw;
+                }
+                return settings;
+            }
+            finally
+            {
+                if (File.Exists(temporary)) File.Delete(temporary);
+                ipcPassword = null;
+            }
+        }
+
         private bool IsExpectedAsfRunning(string executable)
         {
             lock (processSync)

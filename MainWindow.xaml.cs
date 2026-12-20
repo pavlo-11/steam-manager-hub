@@ -3966,6 +3966,7 @@ private void LogBulkActivity(string category, string message)
                     InitializeSteamLibrarySession();
                 string key = AsfAccountKey;
                 var saved = _asfIntegration.Load();
+                if (command == "asfLoad") saved = _asfIntegration.PrepareBundledFirstRun(saved);
                 string status = command == "asfLoad" ? "" : _asfIntegration.GetAsfProcessStatus();
                 if (command == "asfSave")
                 {
