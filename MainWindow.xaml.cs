@@ -1652,7 +1652,7 @@ private void LogBulkActivity(string category, string message)
         private void HandleToggleSelect(string apiName, bool selected)
         {
             var item = _allItems.FirstOrDefault(x => x.Id == apiName);
-            if (item == null || !item.HasConfirmedState || item.IsAlreadyUnlocked) return;
+            if (item == null || !item.HasConfirmedState) return;
             item.IsSelected = selected;
             SendTimeline();
         }
@@ -2156,7 +2156,7 @@ private void LogBulkActivity(string category, string message)
 
         private bool LockSelected(HashSet<string> selection)
         {
-            var selected = _allItems.Where(x => selection.Contains(x.Id) && x.IsAlreadyUnlocked).ToList();
+            var selected = _allItems.Where(x => selection.Contains(x.Id) && x.HasConfirmedState && x.IsAlreadyUnlocked).ToList();
             if (selected.Count == 0)
             {
                 SendToast("warn", "Отметьте открытые достижения.");

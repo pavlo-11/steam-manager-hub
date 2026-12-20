@@ -1304,7 +1304,7 @@
       const exactInvalid = !isValidExactTime(exactValue);
 
       return `<tr class="${unlocked ? 'is-unlocked' : ''}" data-api="${safeId}">` +
-        `<td class="col-chk"><input type="checkbox" data-chk="${safeId}" ${x.isSelected ? 'checked' : ''} ${!known || unlocked ? 'disabled' : ''}></td>` +
+        `<td class="col-chk"><input type="checkbox" data-chk="${safeId}" ${x.isSelected ? 'checked' : ''} ${!known ? 'disabled' : ''}></td>` +
         `<td class="col-idx" data-cell="q">${esc(x.queueOrder || '—')}</td>` +
         `<td class="col-icon"><div class="ach-icon-box" data-cell="icon">${imgUrl ? `<img loading="lazy" src="${imgUrl}" alt="">` : (masked ? '<span>?</span>' : '')}</div></td>` +
         `<td><div class="ach-title-line"><strong>${esc(masked ? dict.hiddenAchievementTitle : x.name)}</strong>${rarity}${hidBadge}${eyeBtn}</div>` +
@@ -1360,7 +1360,7 @@
       if (!tr) return;
       const chk = tr.querySelector('[data-chk]');
       const known = achievementStateKnown(a);
-      if (chk) { chk.checked = Boolean(r.isSelected); chk.disabled = !known || Boolean(a.isUnlocked); }
+      if (chk) { chk.checked = Boolean(r.isSelected); chk.disabled = !known; }
       const q = tr.querySelector('[data-cell="q"]');
       if (q) q.textContent = r.queueOrder || '—';
       const st = tr.querySelector('[data-cell="status"]');
@@ -1407,7 +1407,7 @@
     const st = tr.querySelector('[data-cell="status"]');
     if (st) st.innerHTML = statusBadgeHtml(a.statusKind, a.status);
     const chk = tr.querySelector('[data-chk]');
-    if (chk) { chk.checked = Boolean(a.isSelected); chk.disabled = !known || Boolean(a.isUnlocked); }
+    if (chk) { chk.checked = Boolean(a.isSelected); chk.disabled = !known; }
     tr.querySelectorAll('[data-delay], [data-exact]').forEach(input => { input.disabled = !known || Boolean(a.isUnlocked); });
   }
 
