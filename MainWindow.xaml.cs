@@ -773,6 +773,8 @@ private void LogBulkActivity(string category, string message)
                 };
                 Process child = Process.Start(psi);
                 if (_isHubWindow && child != null) _childGameProcesses.Add(child);
+                App.LogSteamDiagnostic(appId, "child-launch started=" + (child != null) +
+                    " childPid=" + (child?.Id.ToString(CultureInfo.InvariantCulture) ?? "none"));
                 SendToast("info", $"Открыто окно игры (AppID {appId}).");
             }
             catch (Exception ex)
@@ -1338,6 +1340,8 @@ private void LogBulkActivity(string category, string message)
 
                     case "openGame":
                         uint appId = GetUInt(msg, "appId");
+                        App.LogSteamDiagnostic(appId, "webui-openGame hub=" + _isHubWindow +
+                            " activeAppId=" + _activeAppId.ToString(CultureInfo.InvariantCulture));
                         if (appId > 0)
                         {
                             if (!IsSteamClientRunning())
@@ -3740,7 +3744,10 @@ private void LogBulkActivity(string category, string message)
 
         private void OnUserStatsReceived(SAM.API.Types.UserStatsReceived param)
         {
-            if (param.GameId != _activeAppId || param.SteamIdUser != _steamId) return;
+            bool gameMatches = param.GameId == _activeAppId;
+            bool accountMatches = param.SteamIdUser == _steamId;
+            App.LogSteamDiagnostic(_activeAppId, $"user-stats-callback callbackAppId={param.GameId} gameMatches={gameMatches} accountMatches={accountMatches} result={param.Result} inGameScope={_gameScope}");
+            if (!gameMatches || !accountMatches) return;
 
             _statsCallbackResult = param.Result;
             if (_gameScope && param.Result == 1 && _schemaMissing)
@@ -3749,8 +3756,15 @@ private void LogBulkActivity(string category, string message)
                 {
                     LoadAchievementsFromSchema((uint)param.GameId);
                     _showSchemaMissingWarning = _schemaMissing;
+                    App.LogSteamDiagnostic(_activeAppId, "schema-after-callback exists=" +
+                        (!string.IsNullOrEmpty(_schemaPath) && File.Exists(_schemaPath)) +
+                        " missing=" + _schemaMissing + " achievementCount=" + _allItems.Count);
                 }
-                catch (Exception ex) { App.LogError("SteamSchemaCallback", ex); }
+                catch (Exception ex)
+                {
+                    App.LogError("SteamSchemaCallback", ex);
+                    App.LogSteamDiagnostic(_activeAppId, "schema-callback-failed type=" + ex.GetType().Name);
+                }
             }
 
             try { _statsTcs?.TrySetResult(param.Result == 1); } catch { }
@@ -4154,8 +4168,12 @@ private void LogBulkActivity(string category, string message)
                 {
                     if (key.Length == 0 || key != GetString(message, "account") || !GetBool(message, "confirmedAccount"))
                         throw new InvalidOperationException("Steam account confirmation is required.");
+                    string steamLogin = GetString(message, "steamLogin");
+                    string steamPassword = GetString(message, "steamPassword");
+                    App.LogSteamDiagnostic(0, "asf-create-bot-payload loginPresent=" + !string.IsNullOrWhiteSpace(steamLogin) +
+                        " passwordPresent=" + !string.IsNullOrEmpty(steamPassword));
                     status = await _asfIntegration.CreateBotAsync(saved, key, GetString(message, "bot"),
-                        GetString(message, "steamLogin"), GetString(message, "steamPassword"), _asfLifetime.Token);
+                        steamLogin, steamPassword, _asfLifetime.Token);
                     saved = _asfIntegration.Load();
                 }
                 else if (command == "asfBotInput")
@@ -4226,6 +4244,7 @@ private void LogBulkActivity(string category, string message)
 
         private async Task<bool> OpenGameAsync(uint appId)
         {
+            App.LogSteamDiagnostic(appId, $"open-game-enter hub={_isHubWindow} busy={_openingGame} closing={_isClosing} draining={_drainingAsf}");
             if (appId == 0 || _isHubWindow || _openingGame || _isClosing || _drainingAsf) return false;
             _activeAppId = appId;
             _lastStatsReceived = false;
@@ -4240,18 +4259,8 @@ private void LogBulkActivity(string category, string message)
             if (!_bulkWorkerMode && string.IsNullOrWhiteSpace(_workerPlanPath)) _ = LoadGlobalRarityAsync(appId);
             // The workers fetch live stats inside their write operation.
             if (_bulkWorkerMode || !string.IsNullOrWhiteSpace(_workerPlanPath)) return true;
-            try
-            {
-                var settings = _asfIntegration.Load();
-                if (!settings.Enabled && !settings.Bindings.ContainsKey(ReadGameAccount().ToString(CultureInfo.InvariantCulture)))
-                    return await RunGameOperationAsync(() => Task.FromResult(true));
-            }
-            catch
-            {
-                SendToast("error", "Не удалось прочитать настройки ASF.");
-                return false;
-            }
-            return true;
+            App.LogSteamDiagnostic(appId, "open-game-route-live-stats");
+            return await RunGameOperationAsync(() => Task.FromResult(true));
         }
 
         private async Task<bool> RunGameOperationAsync(Func<Task<bool>> operation)
@@ -4460,6 +4469,7 @@ private void LogBulkActivity(string category, string message)
 
         private async Task OpenGameCoreAsync(uint appId, ulong? expectedAccount)
         {
+            App.LogSteamDiagnostic(appId, $"steam-core-enter process={Process.GetCurrentProcess().ProcessName}");
             if (!IsSteamClientRunning())
             {
                 _steamConnected = false;
@@ -4484,6 +4494,8 @@ private void LogBulkActivity(string category, string message)
             try
             {
                 InitializeSteamForGame(appId);
+                App.LogSteamDiagnostic(appId, "steam-client-initialized accountMatched=" +
+                    (!expectedAccount.HasValue || _steamId == expectedAccount.Value));
                 if (expectedAccount.HasValue && _steamId != expectedAccount.Value)
                 {
                     DisposeSteamClient();
@@ -4493,6 +4505,7 @@ private void LogBulkActivity(string category, string message)
                 if (_steamId == 0 || _steamClient?.SteamApps008 == null)
                     throw new InvalidOperationException("Steam не подтвердил текущий аккаунт.");
                 _gameAccess = _steamClient.SteamApps008.IsSubscribedApp(appId);
+                App.LogSteamDiagnostic(appId, "subscription-check access=" + _gameAccess);
                 if (_gameAccess != true)
                 {
                     _showSchemaMissingWarning = false;
@@ -4517,19 +4530,32 @@ private void LogBulkActivity(string category, string message)
                     {
                         if (_statsTcs == null) throw new InvalidOperationException("Steam callback не зарегистрирован.");
                         var request = _steamClient.SteamUserStats.RequestUserStats(_steamId);
+                        App.LogSteamDiagnostic(appId, "request-user-stats handle=" + request +
+                            " schemaExists=" + (!string.IsNullOrEmpty(_schemaPath) && File.Exists(_schemaPath)));
                         if (request == CallHandle.Invalid) throw new InvalidOperationException("Steam отклонил RequestUserStats.");
                         Task<bool> received = _statsTcs.Task;
                         Task timeout = Task.Delay(_schemaMissing ? 15000 : 4000, _gameToken);
                         if (await Task.WhenAny(received, timeout) != received)
                         {
                             _gameToken.ThrowIfCancellationRequested();
+                            App.LogSteamDiagnostic(appId, "request-user-stats-no-callback");
                             throw new TimeoutException("Steam не подтвердил запрос статистики игры.");
                         }
                         achievementStatsReceived = await received && CanWriteSteamStats();
+                        App.LogSteamDiagnostic(appId, "request-user-stats-completed accepted=" + achievementStatsReceived);
                     }
                     catch (OperationCanceledException) { throw; }
-                    catch (TimeoutException ex) { App.LogError("SteamRequestUserStats", ex); SendToast("error", "Steam не подтвердил открытие сессии для этой игры. Схема достижений пока не проверена."); }
-                    catch (Exception ex) { App.LogError("SteamRequestUserStats", ex); }
+                    catch (TimeoutException ex)
+                    {
+                        App.LogError("SteamRequestUserStats", ex);
+                        App.LogSteamDiagnostic(appId, "request-user-stats-timeout");
+                        SendToast("error", "Steam не подтвердил открытие сессии для этой игры. Схема достижений пока не проверена.");
+                    }
+                    catch (Exception ex)
+                    {
+                        App.LogError("SteamRequestUserStats", ex);
+                        App.LogSteamDiagnostic(appId, "request-user-stats-failed type=" + ex.GetType().Name);
+                    }
                 }
 
                 _showSchemaMissingWarning = _gameAccess == true && _schemaMissing && _statsCallbackResult == 1;
@@ -4545,6 +4571,10 @@ private void LogBulkActivity(string category, string message)
             }
 
             _lastStatsReceived = achievementStatsReceived;
+            App.LogSteamDiagnostic(appId, "open-game-finished statsReceived=" + achievementStatsReceived +
+                " callbackResult=" + (_statsCallbackResult.HasValue ? _statsCallbackResult.Value.ToString(CultureInfo.InvariantCulture) : "none") +
+                " schemaMissing=" + _schemaMissing + " achievementCount=" + _allItems.Count +
+                " unlockedCount=" + _allItems.Count(item => item.IsAlreadyUnlocked));
             if (achievementStatsReceived) UpdateLibraryAchievementSnapshot(appId);
             _statusText = $"AppID {_activeAppId} • {_activeGameName}";
             SendState();

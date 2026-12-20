@@ -1021,7 +1021,11 @@ namespace SamModernScheduler1111
             string configDirectory = Path.Combine(launch.Home, "config");
             Directory.CreateDirectory(configDirectory);
             string configPath = Path.Combine(configDirectory, botName + ".json");
-            if (File.Exists(configPath)) return "Файл конфигурации с таким именем уже существует; он не изменён.";
+            bool updateExistingConfig = File.Exists(configPath);
+            if (updateExistingConfig &&
+                (!settings.Bindings.TryGetValue(accountKey, out string boundBot) ||
+                 !string.Equals(boundBot, botName, StringComparison.OrdinalIgnoreCase)))
+                return "Файл ASF с таким именем уже существует, но не привязан к текущему аккаунту. Он не изменён.";
             foreach (var binding in settings.Bindings)
                 if (!string.Equals(binding.Key, accountKey, StringComparison.Ordinal) &&
                     string.Equals(binding.Value, botName, StringComparison.OrdinalIgnoreCase))
@@ -1046,17 +1050,29 @@ namespace SamModernScheduler1111
                 catch (Exception ex) { logError?.Invoke("AsfEncrypt", ex); return "ASF не смог зашифровать пароль. Конфигурация бота не создана."; }
                 if (string.IsNullOrEmpty(encrypted)) return "ASF вернул пустой зашифрованный пароль. Конфигурация не создана.";
 
-                var config = new Dictionary<string, object>
+                Dictionary<string, object> config;
+                if (updateExistingConfig)
                 {
-                    { "Enabled", false }, { "SteamLogin", steamLogin.Trim() },
-                    { "SteamPassword", encrypted }, { "PasswordFormat", 2 }
-                };
+                    config = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(File.ReadAllText(configPath));
+                    if (config == null) return "Существующий файл ASF повреждён или имеет неверный формат. Он не изменён.";
+                }
+                else
+                {
+                    config = new Dictionary<string, object> { { "Enabled", false } };
+                }
+                config["SteamLogin"] = steamLogin.Trim();
+                config["SteamPassword"] = encrypted;
+                config["PasswordFormat"] = 2;
                 string tempPath = configPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
                 try
                 {
                     File.WriteAllText(tempPath, new JavaScriptSerializer().Serialize(config), new UTF8Encoding(false));
-                    try { File.Move(tempPath, configPath); }
-                    catch (IOException) when (File.Exists(configPath))
+                    try
+                    {
+                        if (updateExistingConfig) File.Replace(tempPath, configPath, null);
+                        else File.Move(tempPath, configPath);
+                    }
+                    catch (IOException) when (!updateExistingConfig && File.Exists(configPath))
                     { return "Файл конфигурации с таким именем уже существует; он не изменён."; }
 
                     var next = Load();
@@ -1067,21 +1083,22 @@ namespace SamModernScheduler1111
 
                     bool owned;
                     lock (processSync) owned = ownedAsfProcess != null && !ownedAsfProcess.HasExited;
+                    string savedMessage = updateExistingConfig ? "Конфигурация бота обновлена." : "Бот сохранён и привязан.";
                     if (!owned || Directory.EnumerateFiles(configDirectory, "*.json").Any(file =>
                         !string.Equals(file, configPath, StringComparison.OrdinalIgnoreCase) &&
                         !string.Equals(Path.GetFileName(file), "ASF.json", StringComparison.OrdinalIgnoreCase)))
-                        return "Бот сохранён и привязан. Перезапустите ASF, чтобы загрузить его конфигурацию.";
+                        return savedMessage + " Перезапустите ASF, чтобы загрузить конфигурацию.";
 
                     await processCommand.WaitAsync(token).ConfigureAwait(false);
                     try
                     {
                         string stop = await StopProcessCoreAsync(next, token).ConfigureAwait(false);
                         if (stop != "ASF подтвердил штатное завершение.")
-                            return "Бот сохранён и привязан. Перезапустите ASF, чтобы загрузить его конфигурацию. " + stop;
+                            return savedMessage + " Перезапустите ASF, чтобы загрузить конфигурацию. " + stop;
                         StartAsfProcess(next.ExecutablePath);
                     }
                     finally { processCommand.Release(); }
-                    return "Бот сохранён и привязан. ASF загружает конфигурацию. Когда бот станет доступен, нажмите «Запустить бота».";
+                    return savedMessage + " ASF загружает конфигурацию. Когда бот станет доступен, нажмите «Запустить бота».";
                 }
                 catch (OperationCanceledException) { throw; }
                 catch (Exception ex)
