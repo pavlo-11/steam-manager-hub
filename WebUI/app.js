@@ -121,6 +121,9 @@
       asfCodeType: 'Тип кода', asfSteamGuard: 'Steam Guard', asfTwoFactor: 'Мобильный код 2FA',
       asfCode: 'Код подтверждения', asfSubmitCode: 'Передать код ASF',
       asfCreateConfirm: 'Сохранить конфигурацию нового бота с выключенным автозапуском?',
+      asfEditCredentials: 'Изменить данные входа Steam',
+      asfUpdateConfirm: 'Обновить логин и пароль Steam для привязанного бота?',
+      asfUpdateButton: 'Сохранить данные входа',
       sidebarResize: 'Изменить ширину бокового меню', schedulerResize: 'Изменить ширину боковой панели',
       navAsf: 'Фарм карточек', asfAccountHeading: 'Аккаунт', asfFarmHeading: 'Фарм', asfHelpLink: 'Фарм карточек · ASF IPC',
       asfSwitch: 'Переключиться', asfConfirmStopProcess: 'Завершить процесс ASF, запущенный из SAM? Все его боты остановятся.',
@@ -505,6 +508,9 @@
       asfCodeType: 'Code type', asfSteamGuard: 'Steam Guard', asfTwoFactor: 'Mobile 2FA code',
       asfCode: 'Verification code', asfSubmitCode: 'Send code to ASF',
       asfCreateConfirm: 'Save the new bot configuration with autostart disabled?',
+      asfEditCredentials: 'Edit Steam sign-in details',
+      asfUpdateConfirm: 'Update the Steam login and password for the bound bot?',
+      asfUpdateButton: 'Save sign-in details',
       sidebarResize: 'Resize sidebar', schedulerResize: 'Resize scheduler panel',
       navAsf: 'Card farming', asfAccountHeading: 'Account', asfFarmHeading: 'Farming', asfHelpLink: 'Card farming · ASF IPC',
       asfSwitch: 'Switch', asfConfirmStopProcess: 'Stop the ASF process started by SAM? Its bots will stop.',
@@ -2218,7 +2224,11 @@
   };
   function applyAsfAccount(key, bot, enabled) {
     const changedAccount = asfAccount !== key;
-    if (changedAccount || asfBoundBot !== bot) asfPrompt = null;
+    const changedBinding = asfBoundBot !== bot;
+    if (changedAccount || changedBinding) {
+      asfPrompt = null;
+      $('asf-edit-credentials').setAttribute('aria-expanded', 'false');
+    }
     if (changedAccount) {
       asfQueuedBotCreation = null;
       asfBotDraft = null;
@@ -2233,13 +2243,35 @@
     asfAccount = key;
     asfBoundBot = bot;
     asfCanControl = Boolean(key && enabled && bot);
-    $('asf-create-fields').hidden = Boolean(bot);
+    renderAsfCredentialForm();
     $('asf-bot').readOnly = Boolean(bot);
     if (bot) asfBotDraft = null;
     const displayedBot = bot || asfBotDraft || '';
     if ($('asf-bot').value !== displayedBot) $('asf-bot').value = displayedBot;
     renderAsfAccount();
   }
+  function renderAsfCredentialForm() {
+    const edit = $('asf-edit-credentials');
+    const bound = Boolean(asfBoundBot);
+    edit.hidden = !bound;
+    $('asf-create-fields').hidden = bound && edit.getAttribute('aria-expanded') !== 'true';
+    const save = $('asf-create-bot');
+    const label = bound ? 'asfUpdateButton' : 'asfCreateButton';
+    save.dataset.i18n = label;
+    save.textContent = currentDict()[label];
+  }
+  $('asf-edit-credentials').onclick = () => {
+    if (asfBusy || !asfBoundBot) return;
+    const edit = $('asf-edit-credentials');
+    const open = edit.getAttribute('aria-expanded') !== 'true';
+    edit.setAttribute('aria-expanded', String(open));
+    if (!open) {
+      $('asf-steam-password').value = '';
+      $('asf-same-account').checked = false;
+    }
+    renderAsfCredentialForm();
+    if (open) $('asf-steam-login').focus();
+  };
   function renderAsfAccount() {
     const bot = asfBoundBot;
     const key = asfAccount;
@@ -2660,7 +2692,10 @@
     if (!asfAccount || !$('asf-same-account').checked || !$('asf-steam-login').value.trim() || !$('asf-steam-password').value) {
       toast('warn', document.documentElement.lang === 'en' ? 'Enter the login and password and confirm the account.' : 'Введите логин и пароль и подтвердите аккаунт.'); return;
     }
-    if (await confirmModal(d => ['ASF', d.asfCreateConfirm])) {
+    const account = asfAccount;
+    const boundBot = asfBoundBot;
+    if (await confirmModal(d => ['ASF', boundBot ? d.asfUpdateConfirm : d.asfCreateConfirm])) {
+      if (asfBusy || asfDirty || asfAccount !== account || asfBoundBot !== boundBot) return;
       const password = $('asf-steam-password').value;
       const request = { account: asfAccount, bot: $('asf-bot').value,
         steamLogin: $('asf-steam-login').value.trim(), steamPassword: password, confirmedAccount: true };
@@ -3033,9 +3068,11 @@
             $('asf-leave-running').checked = Boolean(LeaveRunningOnSamClose);
             $('asf-password').value = '';
           }
-          if (asfPendingCommand === 'asfCreateBot' && (status || '').startsWith('Бот сохранён')) {
+          if (asfPendingCommand === 'asfCreateBot' && /^(Бот сохранён|Конфигурация бота обновлена)/.test(status || '')) {
             $('asf-steam-password').value = '';
             $('asf-same-account').checked = false;
+            $('asf-edit-credentials').setAttribute('aria-expanded', 'false');
+            renderAsfCredentialForm();
           }
           asfPendingCommand = '';
           updateAsfButtons();

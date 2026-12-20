@@ -5556,6 +5556,7 @@ private void LogBulkActivity(string category, string message)
 
                 var localConfigGames = new Dictionary<uint, LibraryGameEntry>();
                 var candidateIds = new HashSet<uint>(ScanLocalConfigAppIds(localConfigGames));
+                bool catalogLoaded = false;
 
                 try
                 {
@@ -5569,12 +5570,18 @@ private void LogBulkActivity(string category, string message)
                         if (uint.TryParse(el.Value?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out uint id) && id > 0)
                             candidateIds.Add(id);
                     }
+                        catalogLoaded = true;
                     }
                 }
-                catch (OperationCanceledException) { throw; }
+                catch (OperationCanceledException) when (requestCts.IsCancellationRequested) { throw; }
+                catch (OperationCanceledException)
+                {
+                    App.LogSteamDiagnostic(0, "library-catalog-timeout using-local-candidates");
+                }
                 catch (Exception ex)
                 {
                     App.LogError("SyncLibraryAsync games.xml", ex);
+                App.LogSteamDiagnostic(0, "library-catalog-unavailable error=" + ex.GetType().Name);
                 }
 
                 if (_activeAppId == 0)
@@ -5702,10 +5709,15 @@ private void LogBulkActivity(string category, string message)
                 _library.AddRange(byAppId.Values);
                 SaveLibraryCache();
 
-                _statusText = $"Библиотека обновлена ({_library.Count} игр)";
+                _statusText = catalogLoaded
+                    ? $"Библиотека обновлена ({_library.Count} игр)"
+                    : AsfPageText(
+                        $"Загружены локальные данные Steam ({_library.Count} игр). Каталог недоступен. Повторите синхронизацию позже.",
+                        $"Loaded local Steam data ({_library.Count} games). The catalog is unavailable. Try syncing again later.");
                 SendLibrary();
                 SendState();
-                SendToast("success", "Синхронизировано игр: " + _library.Count);
+                if (catalogLoaded) SendToast("success", "Синхронизировано игр: " + _library.Count);
+                else SendToast("warn", _statusText);
             }
             catch (OperationCanceledException)
             {
