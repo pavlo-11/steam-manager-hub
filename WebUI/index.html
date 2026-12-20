@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="ru">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width,initial-scale=1" />
+		<title>SAM Gaming Hub</title>
+		<link rel="stylesheet" href="style.css" />
+</head>
+	<body>
+		<div class="shell" id="app-shell">
+			<aside class="sidebar" id="app-sidebar">
+				<div class="brand">
+					<div class="brand-logo" aria-hidden="true">
+						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+							<rect x="2" y="6" width="20" height="12" rx="3"/>
+							<path d="M6 12h4M8 10v4"/>
+							<circle cx="15" cy="11" r="1" fill="currentColor" stroke="none"/>
+							<circle cx="17.5" cy="13.5" r="1" fill="currentColor" stroke="none"/>
+						</svg>
+					</div>
+					<div class="brand-text">
+						<strong>SAM Gaming Hub</strong>
+						<small data-i18n="brandSub">STEAM MANAGER</small>
+					</div>
+				</div>
+
+				<div class="nav-label" data-i18n="navWorkspace">РАЗДЕЛЫ</div>
+				<nav class="nav-group">
+					<button class="nav-btn active" type="button" data-page="library" id="nav-btn-library">
+						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+							<rect x="3" y="3" width="7" height="7" rx="1.5"/>
+							<rect x="14" y="3" width="7" height="7" rx="1.5"/>
+							<rect x="3" y="14" width="7" height="7" rx="1.5"/>
+							<rect x="14" y="14" width="7" height="7" rx="1.5"/>
+						</svg>
+						<span data-i18n="navLibrary">Библиотека</span>
+						<em class="nav-badge" id="nav-lib-badge" hidden="">0</em>
+					</button>
+					<button class="nav-btn" type="button" data-page="achievements" id="nav-btn-achievements" hidden="">
+						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+							<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/>
+							<path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/>
+							<path d="M4 22h16"/>
+							<path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>
+						</svg>
+						<span data-i18n="navAchievements">Достижения</span>
+						<em class="nav-badge accent" id="nav-ach-badge" hidden="">0</em>
+					</button>
+					<button class="nav-btn" type="button" data-page="asf" id="nav-btn-asf">
+						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="m12 8 3 4-3 4-3-4z"/></svg>
+						<span data-i18n="navAsf">Фарм карточек</span>
+					</button>
+					<button class="nav-btn" type="button" data-page="chains" id="nav-btn-chains">
+						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+							<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+							<path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+						</svg>
+						<span data-i18n="navChains">Цепочки планов</span>
+						<em class="nav-badge" id="nav-chain-badge" hidden="">0</em>
+					</button>
+				</nav>
+
+				<div class="sidebar-bottom">
+					<div class="steam-card" id="steam-card">
+						<div class="steam-avatar-wrap">
+							<img id="steam-avatar" alt="" hidden="" />
+								<span class="steam-dot" id="steam-dot"></span>
+							</div>
+						<div class="steam-meta">
+							<strong id="steam-name">Steam</strong>
+                            <span id="steam-activity" class="steam-activity" role="status">Steam</span>
+                            <span id="steam-activity-detail" class="steam-activity-detail" hidden></span>
+                            <button type="button" class="steam-activity-cancel" id="steam-activity-cancel" hidden>Отменить ожидание</button>
+						</div>
+					</div>
+					<nav class="nav-group nav-bottom">
+						<button class="nav-btn" type="button" data-page="settings" id="nav-btn-settings">
+							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+								<circle cx="12" cy="12" r="3"/>
+								<path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>
+							</svg>
+							<span data-i18n="navSettings">Настройки</span>
+						</button>
+						<button class="nav-btn" type="button" data-page="faq" id="nav-btn-faq">
+							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+								<circle cx="12" cy="12" r="10"/>
+								<path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01"/>
+							</svg>
+							<span data-i18n="navFaq">Справка</span>
+						</button>
+					</nav>
+				</div>
+				<div class="sidebar-resize-handle" id="sidebar-resize-handle" role="separator" aria-orientation="vertical" aria-label="Изменить ширину бокового меню" data-i18n-label="sidebarResize" tabindex="0"></div>
+			</aside>
+
+			<div class="workspace">
+				<div class="scroll-area" id="main-scroll">
+
+					<!-- LIBRARY -->
+					<section class="view active" id="view-library">
+						<div class="page-head">
+							<div class="page-head-title">
+								<div class="head-icon purple">
+									<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+										<rect x="3" y="3" width="7" height="7" rx="1.5"/>
+										<rect x="14" y="3" width="7" height="7" rx="1.5"/>
+										<rect x="3" y="14" width="7" height="7" rx="1.5"/>
+										<rect x="14" y="14" width="7" height="7" rx="1.5"/>
+									</svg>
+								</div>
+								<div>
+									<h1 data-i18n="libTitle">Библиотека игр</h1>
+									<p data-i18n="libSubtitle">Выберите игру — она откроется в отдельном окне достижений</p>
+								</div>
+							</div>
+							<button class="btn-outline" id="btn-sync-lib" type="button">
+								<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+									<path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+									<path d="M3 3v5h5"/>
+									<path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
+									<path d="M16 16h5v5"/>
+								</svg>
+								<span data-i18n="btnSync">Синхронизировать</span>
+							</button>
+						</div>
+
+						<div class="kpi-grid">
+							<div class="kpi-card">
+								<div class="kpi-icon purple">
+									<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+										<rect x="2" y="6" width="20" height="12" rx="3"/>
+										<path d="M6 12h4M8 10v4"/>
+										<circle cx="15.5" cy="11" r="1" fill="currentColor" stroke="none"/>
+										<circle cx="17.5" cy="13.5" r="1" fill="currentColor" stroke="none"/>
+									</svg>
+								</div>
+								<div class="kpi-body">
+									<strong id="lib-kpi-total">0</strong>
+									<span data-i18n="kpiTotalGames">Игр в библиотеке</span>
+								</div>
+							</div>
+							<div class="kpi-card">
+								<div class="kpi-icon green">
+									<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+										<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+										<polyline points="7 10 12 15 17 10"/>
+										<line x1="12" y1="15" x2="12" y2="3"/>
+									</svg>
+								</div>
+								<div class="kpi-body">
+									<strong id="lib-kpi-installed">0</strong>
+										<span data-i18n="kpiInstalledGames">Установлено игр</span>
+								</div>
+							</div>
+							<div class="kpi-card">
+								<div class="kpi-icon blue">
+									<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+										<path d="M20 6 9 17l-5-5"/>
+									</svg>
+								</div>
+								<div class="kpi-body">
+									<strong id="lib-kpi-owned">0</strong>
+									<span data-i18n="kpiOwned">Подтверждено Steam</span>
+								</div>
+							</div>
+							<div class="kpi-card">
+				<div class="kpi-icon amber" id="lib-kpi-steam-icon">
+									<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+										<circle cx="12" cy="12" r="9"/>
+										<path d="M12 7v5l3 2"/>
+									</svg>
+								</div>
+								<div class="kpi-body">
+									<strong id="lib-kpi-steam">—</strong>
+									<span data-i18n="kpiClient">Статус Steam</span>
+								</div>
+							</div>
+						</div>
+
+						<div class="toolbar card">
+							<div class="search-wrap">
+								<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+									<circle cx="11" cy="11" r="8"/>
+									<path d="m21 21-4.3-4.3"/>
+								</svg>
+								<input id="lib-search" type="text" data-i18n-placeholder="searchLibPh" placeholder="Поиск по названию или AppID (Ctrl+F)..." autocomplete="off" />
+							</div>
+							<div class="chip-group" id="lib-chips">
+								<button class="chip active" type="button" data-lib-filter="all" data-i18n="filterAll">Все</button>
+								<button class="chip" type="button" data-lib-filter="installed" data-i18n="filterInstalled">Установлены</button>
+							</div>
+						</div>
+
+						<div class="bulk-toolbar card">
+							<div class="bulk-toolbar-head"><div><strong data-i18n="bulkTitle">Массовая обработка</strong><small id="bulk-selection-count">Выбрано игр: 0</small></div>
+								<div class="btn-group"><button class="btn-soft" id="btn-select-all-games" type="button" data-i18n="bulkSelectAll">Выбрать все</button><button class="btn-soft" id="btn-clear-game-selection" type="button" data-i18n="bulkClearSelection">Снять выбор</button></div></div>
+							<p class="bulk-warning" data-i18n="bulkWarning">Операции массово изменяют статистику достижений выбранных игр.</p>
+							<div class="btn-group"><button class="btn-success" id="btn-bulk-unlock" type="button" data-i18n="bulkUnlock">Открыть все закрытые достижения</button><button class="btn-danger" id="btn-bulk-reset" type="button" data-i18n="bulkReset">Сбросить достижения выбранных игр</button></div>
+						</div>
+
+						<div class="bulk-progress card" id="bulk-progress" hidden="">
+							<div class="bulk-progress-head"><strong data-i18n="bulkProgressTitle">Массовая обработка</strong><span class="bulk-progress-summary"><span id="bulk-operation">—</span><span id="bulk-progress-count">0 / 0</span><span class="badge blue" id="bulk-status">—</span></span></div>
+							<div class="bulk-current"><strong id="bulk-current-game">—</strong><small id="bulk-current-appid">AppID —</small><small id="bulk-worker-status">—</small></div>
+							<div class="progress-track"><div class="progress-fill" id="bulk-progress-bar" style="width:0%"></div></div>
+							<div class="bulk-counts"><span><b id="bulk-count-done">0</b> <span data-i18n="bulkSucceeded">успешно</span></span><span><b id="bulk-count-skipped">0</b> <span data-i18n="bulkSkipped">пропущено</span></span><span><b id="bulk-count-errors">0</b> <span data-i18n="bulkErrors">ошибки</span></span><span><b id="bulk-count-stats">0</b> <span data-i18n="bulkStatsUnavailable">нет статистики</span></span><span><b id="bulk-count-save">0</b> <span data-i18n="bulkSaveFailed">не сохранено</span></span><span><b id="bulk-count-remaining">0</b> <span data-i18n="bulkRemaining">осталось</span></span></div>
+							<div class="btn-group"><button class="btn-outline" id="btn-bulk-pause" type="button" data-i18n="bulkPause">Пауза</button><button class="btn-outline" id="btn-bulk-resume" type="button" data-i18n="bulkResume">Продолжить</button><button class="btn-outline" id="btn-bulk-report" type="button" data-i18n="bulkSaveReport">Сохранить отчёт JSON</button></div>
+							<div class="bulk-results" id="bulk-results"></div>
+						</div>
+
+						<div class="game-grid" id="lib-grid"></div>
+						<div class="load-more-wrap" id="lib-more-wrap" hidden="">
+							<button class="btn-outline" id="btn-lib-more" type="button" data-i18n="btnShowMore">Показать ещё</button>
+						</div>
+						<div class="empty-state card" id="lib-empty" hidden="">
+							<h3 data-i18n="libEmptyTitle">Игры не найдены</h3>
+							<p data-i18n="libEmptyDesc">Нажмите «Синхронизировать», чтобы просканировать Steam, или введите запрос в поиск.</p>
+						</div>
+					</section>
+
+					<!-- ACHIEVEMENTS -->
+					<section class="view achievements-view" id="view-achievements">
+                        <p id="game-access-note" class="stats-profile-status" role="status" hidden></p>
+						<div id="ach-hub-state" class="card empty-state large" hidden="">
+							<h2 data-i18n="achPickTitle">Игра не выбрана</h2>
+							<p data-i18n="achPickDesc">Откройте нужную игру из библиотеки — для неё откроется окно достижений.</p>
+							<button class="btn-outline" type="button" data-goto="library" data-i18n="btnToLibrary">К библиотеке</button>
+						</div>
+
+						<div id="ach-game-state" hidden="">
+							<div class="game-hero card">
+								<img class="game-hero-cover" id="ach-game-cover" alt="" />
+									<div class="game-hero-info">
+										<div class="game-hero-top">
+											<span class="badge blue" id="ach-appid-badge">AppID 0</span>
+											<span class="badge amber" id="ach-chain-badge" hidden="">Цепочка</span>
+										</div>
+										<h1 id="ach-game-title">Загрузка игры...</h1>
+										<div class="game-hero-stats">
+											<span>
+												<b id="ach-stat-total">0</b>
+												<span data-i18n="statTotal">всего</span>
+											</span>
+											<span class="c-green">
+												<b id="ach-stat-unlocked">0</b>
+												<span data-i18n="statUnlocked">открыто</span>
+											</span>
+											<span>
+												<b id="ach-stat-locked">0</b>
+												<span data-i18n="statLocked">закрыто</span>
+											</span>
+											<span class="c-amber">
+												<b id="ach-stat-hidden">0</b>
+												<span data-i18n="statHidden">скрытых</span>
+											</span>
+										</div>
+										<div class="mini-progress">
+											<div class="mini-progress-bar" id="ach-game-prog-bar" style="width:0%"></div>
+										</div>
+									</div>
+									<button class="btn-outline" id="btn-back-library" type="button">
+										<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+											<path d="M12 2v10M5.6 5.6a8 8 0 1 0 12.8 0"/>
+										</svg>
+										<span data-i18n="btnCloseGame">Завершить процесс</span>
+									</button>
+								</div>
+
+							<div class="schema-warn card" id="ach-schema-warn" hidden="">
+								<strong data-i18n="schemaWarnTitle">Схема достижений пока не загружена</strong>
+								<p id="ach-schema-path"></p>
+								<small data-i18n="schemaWarnDesc">SAM запрашивает схему у Steam. Запускать игру вручную не требуется.</small>
+							</div>
+
+							<div class="scheduler-guide card ach-panel">
+								<h3 data-i18n="schedulerGuideTitle">Как запланировать достижения</h3>
+								<div class="scheduler-guide-steps">
+									<div><strong data-i18n="schedulerStep1Title">1. Выберите достижения</strong><span data-i18n="schedulerStep1Body">Поставьте галочки у закрытых достижений, которые нужно открыть.</span></div>
+									<div><strong data-i18n="schedulerStep2Title">2. Задайте время</strong><span data-i18n="schedulerStep2Body">Для каждого достижения укажите паузу или время на часах. Пресеты применяются к выбранным строкам.</span></div>
+									<div><strong data-i18n="schedulerStep3Title">3. Запустите очередь</strong><span data-i18n="schedulerStep3Body">Нажмите кнопку запуска и оставьте это окно открытым до завершения очереди.</span></div>
+								</div>
+							</div>
+
+							<div class="ach-toolbar card ach-panel">
+								<div class="ach-toolbar-row">
+									<div class="search-wrap">
+										<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+											<circle cx="11" cy="11" r="8"/>
+											<path d="m21 21-4.3-4.3"/>
+										</svg>
+										<input id="ach-search" type="text" data-i18n-placeholder="searchAchPh" placeholder="Поиск достижений (Ctrl+F)..." autocomplete="off" />
+									</div>
+									<div class="chip-group" id="ach-chips">
+										<button class="chip active" type="button" data-ach-filter="all" data-i18n="filterAll">Все</button>
+										<button class="chip" type="button" data-ach-filter="locked" data-i18n="achFilterLocked">Закрытые</button>
+										<button class="chip" type="button" data-ach-filter="unlocked" data-i18n="achFilterUnlocked">Открытые</button>
+										<button class="chip" type="button" data-ach-filter="hidden" data-i18n="achFilterHidden">Скрытые</button>
+									</div>
+								</div>
+								<div class="ach-toolbar-row actions-row">
+									<div class="btn-group">
+										<button class="btn-soft" id="btn-sel-locked" type="button" data-i18n="btnSelLocked">Выбрать закрытые</button>
+										<button class="btn-soft" id="btn-unsel-all" type="button" data-i18n="btnUnselAll">Снять выбор</button>
+										<button class="btn-soft warn" id="btn-lock-selected" type="button" data-i18n="btnLockSelected">Закрыть выбранные</button>
+										<button class="btn-soft" id="btn-refresh-game-stats" type="button">Steam ↻</button>
+									</div>
+									<div class="btn-group">
+										<button class="btn-soft" id="btn-sort-rarity" type="button" data-i18n="btnSortRarity">По редкости</button>
+										<button class="btn-soft" id="btn-sort-schema" type="button" data-i18n="btnSortSchema">По базе</button>
+									</div>
+									<div class="btn-group push-right">
+										<button class="btn-soft" id="btn-save-json" type="button" data-i18n="btnSaveJson">Сохранить JSON</button>
+										<button class="btn-soft" id="btn-load-json" type="button" data-i18n="btnLoadJson">Загрузить JSON</button>
+										<button class="btn-soft danger" id="btn-reset-all" type="button" data-i18n="btnResetAll">Полный сброс</button>
+									</div>
+								</div>
+							</div>
+
+							<div class="table-card card ach-panel">
+								<div class="table-scroll">
+									<table class="ach-table">
+										<thead>
+											<tr>
+												<th class="col-chk">
+													<input type="checkbox" id="ach-chk-all" />
+												</th>
+												<th class="col-idx">#</th>
+												<th class="col-icon"></th>
+												<th data-i18n="thAchievement">Достижение</th>
+												<th class="col-delay" data-i18n="thDelay">Пауза (мм:сс)</th>
+												<th class="col-exact" data-i18n="thExact">Точное время</th>
+												<th class="col-move" data-i18n="thOrder">Порядок</th>
+												<th class="col-status" data-i18n="thStatus">Статус</th>
+											</tr>
+										</thead>
+										<tbody id="ach-tbody"></tbody>
+									</table>
+								</div>
+								<div class="empty-state" id="ach-empty" hidden="">
+									<h3 data-i18n="achEmptyTitle">Ничего не найдено</h3>
+									<p data-i18n="achEmptyDesc">Измените фильтр или поисковый запрос.</p>
+								</div>
+							</div>
+
+							<div class="launch-bar card ach-panel" id="ach-launch-bar">
+								<div class="launch-presets">
+									<span class="mini-label" data-i18n="lblPresets">ПРЕСЕТЫ:</span>
+									<button class="preset-btn" type="button" data-preset="all" data-i18n="presetAll">Всё сразу</button>
+									<button class="preset-btn" type="button" data-preset="story" data-i18n="presetStory">Сюжет (25–55м)</button>
+									<button class="preset-btn" type="button" data-preset="side" data-i18n="presetSide">Побочки (8–20м)</button>
+									<button class="preset-btn" type="button" data-preset="fast" data-i18n="presetFast">Быстро (4–7с)</button>
+									<div class="custom-timer-wrap">
+										<input id="custom-timer-input" type="text" inputmode="text" value="00:30" data-i18n-placeholder="schedulerCustomPlaceholder" data-i18n-title="schedulerCustomTitle" placeholder="мм:сс" title="Задержка: минуты:секунды или часы:минуты:секунды" />
+										<button class="preset-btn" type="button" id="btn-apply-custom" data-i18n="schedulerApplySelected">Применить к выбранным</button>
+										</div>
+								</div>
+								<div class="launch-run-row">
+									<div class="launch-summary">
+										<strong id="plan-summary">Выбрано: 0 достижений</strong>
+										<div class="progress-track">
+											<div class="progress-fill" id="sched-progress-bar" style="width:0%"></div>
+										</div>
+									</div>
+									<button class="btn-success" id="btn-run-sched" type="button">
+										<svg viewBox="0 0 24 24" fill="currentColor">
+											<polygon points="6 4 20 12 6 20 6 4"/>
+										</svg>
+										<span id="btn-run-sched-label" data-i18n="btnRunSched">Запустить планировщик</span>
+									</button>
+								</div>
+							</div>
+						</div>
+					</section>
+
+					<!-- CHAINS -->
+					<section class="view" id="view-chains">
+								<div class="page-head">
+							<div class="page-head-title">
+								<div class="head-icon blue">
+									<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+										<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+										<path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+									</svg>
+								</div>
+								<div>
+									<h1 data-i18n="chainTitle">Цепочки планов</h1>
+									<p data-i18n="chainSubtitle">Последовательное выполнение JSON-расписаний для разных игр</p>
+								</div>
+							</div>
+							<div class="head-actions">
+								<button class="btn-outline" id="btn-add-chain" type="button" data-i18n="btnAddJson">+ Добавить JSON</button>
+								<button class="btn-outline" id="btn-clear-chain" type="button" data-i18n="btnClear">Очистить</button>
+								<button class="btn-success" id="btn-start-chain" type="button">
+									<svg viewBox="0 0 24 24" fill="currentColor">
+										<polygon points="6 4 20 12 6 20 6 4"/>
+									</svg>
+									<span id="btn-start-chain-label" data-i18n="btnStartChain">Запустить цепочку</span>
+								</button>
+							</div>
+						</div>
+							<div class="chain-guide card">
+								<strong data-i18n="chainGuideTitle">Как работает цепочка игр</strong>
+								<ol>
+									<li data-i18n="chainStep1">Сохраните план JSON на странице достижений нужной игры.</li>
+									<li data-i18n="chainStep2">Добавьте JSON-планы в очередь и расставьте их по порядку.</li>
+									<li data-i18n="chainStep3">Запустите цепочку. Планы выполняются один за другим.</li>
+								</ol>
+							</div>
+
+						<div class="scheduler-toolbar card">
+							<div class="scheduler-name-row">
+								<input id="schedule-name" class="text-input" type="text" data-i18n-placeholder="schedulerNamePh" placeholder="Название расписания" />
+								<button class="btn-outline" id="btn-save-schedule" type="button" data-i18n="schedulerSaveTemplate">Сохранить шаблон</button>
+								<input id="scheduler-search" class="text-input scheduler-search" type="search" data-i18n-placeholder="schedulerSearchPh" placeholder="Поиск по названию или AppID" />
+							</div>
+						</div>
+
+						<div class="card simple-scheduler" id="simple-scheduler">
+							<strong data-i18n="quickSchedule">Быстрое расписание</strong>
+							<p class="simple-scheduler-help" data-i18n="quickScheduleHelp">Добавляет выбранные достижения этой игры в очередь. После добавления запустите цепочку выше.</p>
+							<div class="simple-scheduler-grid">
+								<label><span data-i18n="schedulerGameLabel">Игра</span><select id="simple-game" class="select-input"></select></label>
+								<label><span data-i18n="schedulerDelayLabel">Запуск через</span><input id="simple-delay" class="text-input" type="text" value="00:30" data-i18n-placeholder="schedulerDelayPlaceholder" data-i18n-title="schedulerDelayHelp" placeholder="мм:сс" title="Пауза после предыдущего достижения. Формат мм:сс или чч:мм:сс." /></label>
+								<button class="btn-primary" id="btn-create-simple" type="button" data-i18n="schedulerAddTask">Добавить в расписание</button>
+							</div>
+						</div>
+
+						<div class="card chain-prog-card" id="chain-prog-wrap" hidden="">
+							<div class="row-between">
+								<strong id="chain-prog-text" data-i18n="chainRunningText">Выполнение цепочки...</strong>
+								<span class="badge blue" id="chain-prog-count">0 / 0</span>
+							</div>
+							<div class="progress-track mt-8">
+								<div class="progress-fill" id="chain-prog-bar" style="width:0%"></div>
+							</div>
+							<div class="scheduler-controls">
+								<span id="chain-next-task">Следующая задача: —</span>
+								<span id="chain-estimate">Осталось: —</span>
+								<button class="btn-outline" id="btn-pause-chain" type="button">Пауза</button>
+								<button class="btn-outline" id="btn-skip-chain" type="button" data-i18n="schedulerSkip">Пропустить</button>
+							</div>
+						</div>
+
+						<div class="saved-scheduler-layout">
+							<div class="scheduler-queue-column">
+								<h3 data-i18n="schedulerQueueTitle">Очередь выполнения</h3>
+								<div id="chain-list" class="chain-list"></div>
+								<div id="chain-empty" class="card empty-state large">
+									<h3 data-i18n="chainEmptyTitle">Список цепочки пуст</h3>
+									<p data-i18n="chainEmptyDesc">Сохраните JSON-планы в играх и добавьте их сюда — программа выполнит их по очереди.</p>
+									<button class="btn-primary" id="btn-add-chain-empty" type="button" data-i18n="btnPickJson">+ Выбрать JSON-планы</button>
+								</div>
+							</div>
+							<div class="scheduler-resize-handle" id="scheduler-resize-handle" role="separator" aria-orientation="vertical" aria-label="Изменить ширину боковой панели" data-i18n-label="schedulerResize" tabindex="0"></div>
+							<div id="scheduler-side" class="scheduler-side">
+								<div class="card scheduler-side-card">
+									<div class="row-between"><h3 data-i18n="schedulerSavedTitle">Сохранённые расписания</h3><button class="icon-btn" id="btn-retry-failed" title="Повторить ошибку" data-i18n-title="schedulerRetry">↻</button></div>
+									<div id="schedule-list" class="schedule-list"></div>
+								</div>
+								<div class="card scheduler-side-card">
+									<h3 data-i18n="schedulerHistoryTitle">История</h3>
+									<div id="schedule-history" class="schedule-history"></div>
+								</div>
+							</div>
+						</div>
+
+					</section>
+
+					<!-- SETTINGS -->
+					<section class="view asf-view" id="view-asf">
+  <header class="asf-header">
+    <div><p class="asf-eyebrow">SAM · ASF</p><h1 data-i18n="asfTitle">Фарм карточек</h1>
+      <p data-i18n="asfIntro">Один аккаунт Steam, привязанный к SAM.</p></div>
+    <div class="asf-header-actions">
+      <button class="btn-success" id="asf-start-process" type="button" data-i18n="asfStartProcess">Запустить ASF</button>
+      <button class="btn-outline" id="asf-check" type="button" data-i18n="asfCheck">Обновить статус</button>
+    </div>
+  </header>
+  <div class="asf-account-card card">
+    <div class="asf-account-icon" aria-hidden="true"><img id="asf-account-avatar" alt="" hidden><span id="asf-account-initial">S</span></div>
+    <div class="asf-account-copy"><span data-i18n="asfAccountLabel">Аккаунт SAM</span><strong id="asf-account">—</strong></div>
+    <span class="badge blue" id="asf-bot-state">ASF</span>
+  </div>
+  <p id="asf-status" class="asf-status card" role="status" aria-live="polite"></p>
+  <p id="asf-launch-status" class="asf-status card" role="status" hidden></p>
+  <section class="card asf-panel">
+    <div class="asf-panel-heading"><div><p class="asf-eyebrow" data-i18n="asfAccountHeading">Аккаунт</p><h2 data-i18n="asfBotSetup">Привязка бота</h2></div></div>
+    <label class="field-group asf-name-field"><span data-i18n="asfBotLabel">Имя бота ASF</span><input id="asf-bot" class="text-input" type="text" required /></label>
+    <div class="asf-create-fields" id="asf-create-fields">
+      <label class="field-group"><span data-i18n="asfSteamLogin">Логин Steam</span><input id="asf-steam-login" class="text-input" type="text" autocomplete="username" /></label>
+      <label class="field-group"><span data-i18n="asfSteamPassword">Пароль Steam</span><input id="asf-steam-password" class="text-input" type="password" autocomplete="new-password" /></label>
+      <label class="asf-consent"><input id="asf-same-account" type="checkbox" /><span data-i18n="asfSameAccount">Подтверждаю, что данные относятся к показанному аккаунту Steam.</span></label>
+      <button class="btn-success" id="asf-create-bot" type="button" data-i18n="asfCreateButton">Создать и подключить бота</button>
+    </div>
+    <div class="asf-code-panel" id="asf-auth-panel" hidden>
+      <p id="asf-auth-message" role="status"></p>
+      <div id="asf-code-fields" hidden>
+        <label class="field-group"><span data-i18n="asfCode">Код подтверждения</span><input id="asf-input-value" class="text-input" type="password" autocomplete="one-time-code" maxlength="32" /></label>
+        <button class="btn-outline" id="asf-submit-input" type="button" data-i18n="asfSubmitCode">Передать код ASF</button>
+      </div>
+      <div id="asf-device-fields" hidden>
+        <button class="btn-outline" id="asf-device-confirm" type="button"></button>
+        <button class="btn-outline" id="asf-device-code" type="button"></button>
+      </div>
+      <button class="btn-success" id="asf-auth-continue" type="button" hidden></button>
+    </div>
+  </section>
+  <section class="card asf-panel">
+    <div class="asf-panel-heading"><div><p class="asf-eyebrow" data-i18n="asfFarmHeading">Фарм</p><h2 data-i18n="asfFarmTitle">Управление ботом</h2></div></div>
+    <div id="asf-actions" class="asf-action-grid">
+      <button class="btn-success" type="button" data-asf-action="start" disabled data-i18n="asfBotStart">Запустить бота</button>
+      <button class="btn-outline" type="button" data-asf-action="resume" disabled data-i18n="asfBotResume">Продолжить фарм</button>
+      <button class="btn-outline" type="button" data-asf-action="pause" disabled data-i18n="asfBotPause">Пауза</button>
+      <button class="btn-outline" type="button" data-asf-action="stop" disabled data-i18n="asfBotStop">Остановить бота</button>
+    </div>
+  </section>
+  <details class="asf-technical card">
+    <summary data-i18n="asfTechnical">Дополнительные настройки ASF</summary>
+    <form id="asf-form" class="asf-settings-fields">
+      <input id="asf-enabled" type="checkbox" checked hidden />
+      <input id="asf-leave-running" type="checkbox" hidden />
+      <label class="field-group"><span data-i18n="asfExecutableLabel">Исполняемый файл ASF</span><span class="asf-path-row"><input id="asf-executable" class="text-input" type="text" required data-i18n-placeholder="asfExecutablePlaceholder" placeholder="Путь к ArchiSteamFarm.exe" /><button class="btn-outline" id="asf-browse" type="button" data-i18n="asfBrowse">Обзор</button></span></label>
+      <label class="field-group"><span data-i18n="asfAddressLabel">Адрес IPC</span><input id="asf-address" class="text-input" type="url" required placeholder="http://localhost:1242/" /></label>
+      <label class="field-group"><span data-i18n="asfPasswordLabel">Пароль IPC</span><input id="asf-password" class="text-input" type="password" autocomplete="off" data-i18n-placeholder="asfPasswordPlaceholder" placeholder="Пустое поле оставляет сохранённый пароль" /></label>
+      <div class="asf-header-actions"><button class="btn-outline" id="asf-save-simple" type="button" data-i18n="asfSave">Сохранить</button><button class="btn-outline" id="asf-stop-process" type="button" data-i18n="asfStopProcess">Завершить ASF</button></div>
+      <button class="btn-outline" id="asf-advanced" type="button" data-i18n="asfAdvanced">Привязки и восстановление</button>
+    </form>
+  </details>
+</section><section class="view" id="view-settings">
+						<div class="page-head">
+							<div class="page-head-title">
+								<div class="head-icon amber">
+									<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+										<circle cx="12" cy="12" r="3"/>
+										<path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>
+									</svg>
+								</div>
+								<div>
+									<h1 data-i18n="setTitle">Настройки и оформление</h1>
+									<p data-i18n="setSubtitle">Сохраняются для всех окон и применяются сразу</p>
+								</div>
+							</div>
+							<button class="btn-outline" id="btn-reset-settings" type="button" data-i18n="btnResetDefaults">Сбросить стиль</button>
+						</div>
+
+						<div class="settings-grid">
+							<div class="card settings-card span-2">
+								<button type="button" class="btn-outline" data-goto="asf" data-i18n="asfHelpLink">Фарм карточек · ASF IPC</button>
+							</div>
+							<div class="card settings-card span-2">
+								<h3 data-i18n="setThemeTitle">Цветовая тема</h3>
+								<div class="theme-grid" id="theme-grid">
+									<button class="theme-swatch active" type="button" data-theme="midnight">
+										<span class="swatch-preview" style="background:linear-gradient(135deg,#0b0f1a 45%,#121826 45%,#121826 80%,#3b82f6 80%)"></span>
+										<strong>Midnight Hub</strong>
+										<small data-i18n="themeMidnight">Тёмно-синий</small>
+									</button>
+									<button class="theme-swatch" type="button" data-theme="slate">
+										<span class="swatch-preview" style="background:linear-gradient(135deg,#0f172a 45%,#162038 45%,#162038 80%,#38bdf8 80%)"></span>
+										<strong>Slate</strong>
+										<small data-i18n="themeSlate">Графитовый</small>
+									</button>
+									<button class="theme-swatch" type="button" data-theme="amoled">
+										<span class="swatch-preview" style="background:linear-gradient(135deg,#000000 45%,#0d0f14 45%,#0d0f14 80%,#a78bfa 80%)"></span>
+										<strong>AMOLED</strong>
+										<small data-i18n="themeAmoled">Чёрный</small>
+									</button>
+									<button class="theme-swatch" type="button" data-theme="steam">
+										<span class="swatch-preview" style="background:linear-gradient(135deg,#171a21 45%,#1b2838 45%,#1b2838 80%,#66c0f4 80%)"></span>
+										<strong>Steam Dark</strong>
+										<small data-i18n="themeSteam">Классика Valve</small>
+									</button>
+									<button class="theme-swatch" type="button" data-theme="purple">
+										<span class="swatch-preview" style="background:linear-gradient(135deg,#0c0a1a 45%,#171330 45%,#171330 80%,#8b5cf6 80%)"></span>
+										<strong>Midnight Violet</strong>
+										<small data-i18n="themePurple">Индиго</small>
+									</button>
+									<button class="theme-swatch" type="button" data-theme="warm">
+										<span class="swatch-preview" style="background:linear-gradient(135deg,#161412 45%,#211e1a 45%,#211e1a 80%,#f59e0b 80%)"></span>
+										<strong>Warm Graphite</strong>
+										<small data-i18n="themeWarm">Тёплый</small>
+									</button>
+								</div>
+							</div>
+
+							<div class="card settings-card span-2">
+								<h3 data-i18n="setLangBehaviorTitle">Язык, поведение и логи</h3>
+								<div class="settings-two-col">
+									<div class="field-group">
+										<label for="set-lang" data-i18n="setLangLabel">Язык интерфейса</label>
+										<select id="set-lang" class="select-input full">
+											<option value="russian">Русский</option>
+											<option value="english">English</option>
+										</select>
+									</div>
+								</div>
+							</div>
+						</div>
+					</section>
+
+					<!-- FAQ -->
+					<section class="view" id="view-faq">
+						<div class="page-head">
+							<div class="page-head-title">
+								<div class="head-icon green">
+									<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+										<circle cx="12" cy="12" r="10"/>
+										<path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01"/>
+									</svg>
+								</div>
+								<div>
+									<h1 data-i18n="faqTitle">Справка и горячие клавиши</h1>
+									<p data-i18n="faqSubtitle">Простые ответы о том, как всё устроено</p>
+								</div>
+							</div>
+							<button class="btn-outline" id="btn-open-backups" type="button" data-i18n="btnOpenBackups">Открыть папку бэкапов</button>
+						</div>
+						<div class="faq-grid">
+							<div class="card faq-list">
+								<details class="faq-item" open="">
+									<summary data-i18n="faqQ1">Почему при нажатии на игру открывается отдельное окно?</summary>
+									<p data-i18n="faqA1">
+										Steam привязывает одно подключение к конкретной игре (AppID). Отдельное окно не даёт играм мешать друг другу и позволяет открыть сразу несколько игр.
+									</p>
+								</details>
+								<details class="faq-item">
+									<summary data-i18n="faqQ2">Как открыть или закрыть достижения по расписанию?</summary>
+									<p data-i18n="faqA2">
+										Отметьте нужные достижения галочками, выберите готовый пресет (например, «Сюжет» или «Быстро») либо укажите паузу/точное время и нажмите «Запустить планировщик».
+									</p>
+								</details>
+								<details class="faq-item">
+									<summary data-i18n="faqQ3">Как работают «Цепочки планов»?</summary>
+									<p data-i18n="faqA3">
+										Сначала сохраните JSON-планы в нужных играх, затем добавьте их в раздел «Цепочки планов». Программа выполнит их один за другим в заданном порядке.
+									</p>
+								</details>
+								<details class="faq-item">
+									<summary data-i18n="faqQ4">Пишет «Файл схемы не найден» — что делать?</summary>
+									<p data-i18n="faqA4">
+										SAM запрашивает схему достижений у клиента Steam. Устанавливать или запускать игру вручную не требуется.
+									</p>
+								</details>
+								<details class="faq-item">
+									<summary data-i18n="faqQ5">Есть ли страховка перед полным сбросом?</summary>
+									<p data-i18n="faqA5">
+										Перед сбросом автоматически создаётся JSON-бэкап в папке бэкапов. Ошибки отображаются в уведомлениях приложения.
+									</p>
+								</details>
+							</div>
+							<div class="card hotkeys-card">
+								<h3 data-i18n="hkTitle">Горячие клавиши</h3>
+								<div class="hk-row">
+									<kbd>Ctrl</kbd>+<kbd>F</kbd><span data-i18n="hkSearch">Поиск по играм или достижениям</span>
+								</div>
+								<div class="hk-row">
+									<kbd>Esc</kbd>
+									<span data-i18n="hkEsc">Закрыть окно подтверждения</span>
+								</div>
+								<div class="hk-row">
+									<kbd>Enter</kbd>
+									<span data-i18n="hkEnter">Применить свой таймер</span>
+								</div>
+								<div class="hk-row">
+									<kbd>F12</kbd>
+									<span data-i18n="hkDevTools">Открыть DevTools WebView2</span>
+								</div>
+								<hr class="sep" />
+									<div class="about-meta">
+										<div>
+											<span data-i18n="aboutVer">Версия</span>
+											<strong id="about-ver">—</strong>
+										</div>
+										<div>
+											<span data-i18n="aboutRender">Рендер</span>
+											<strong>WebView2 (Edge)</strong>
+										</div>
+										<div>
+											<span data-i18n="aboutDir">Данные</span>
+											<small id="about-dir">%LOCALAPPDATA%\SamModernScheduler</small>
+										</div>
+									</div>
+								</div>
+						</div>
+					</section>
+
+				</div>
+
+				<footer class="footer">
+					<span class="footer-brand">SAM GAMING HUB · WEBVIEW2 EDITION</span>
+					<span class="footer-status" id="footer-status">Готово к работе</span>
+					<span class="footer-clock" id="footer-clock">--:--</span>
+				</footer>
+			</div>
+		</div>
+
+		<div class="modal-backdrop" id="confirm-modal" hidden="">
+			<div class="modal-card">
+				<h3 id="modal-title" data-i18n="modalTitle">Подтверждение</h3>
+				<p id="modal-text"></p>
+				<div class="bulk-notification-guide" id="bulk-notification-guide" hidden>
+					<p class="bulk-notification-tip" data-i18n="bulkNotificationTip">Рекомендация: отключите уведомления о получении достижений в Steam перед массовой обработкой.</p>
+					<details>
+						<summary data-i18n="bulkNotificationHowTo">Как это сделать</summary>
+						<ol>
+							<li data-i18n="bulkNotificationStep1">В Steam откройте «Настройки» → «Уведомления».</li>
+							<li data-i18n="bulkNotificationStep2">Отключите всплывающее уведомление и звук для получения достижения.</li>
+					</ol>
+						<small data-i18n="bulkNotificationNote">Названия и расположение параметров могут отличаться в версии клиента.</small>
+					</details>
+				</div>
+				<label class="modal-ack" id="modal-ack-wrap" hidden=""><input type="checkbox" id="modal-ack" /><span data-i18n="bulkAck">Я ознакомился с предупреждением и понимаю возможные последствия.</span></label>
+				<div class="modal-actions">
+					<button class="btn-outline" id="modal-cancel" type="button" data-i18n="modalCancel">Отмена</button>
+					<button class="btn-danger" id="modal-ok" type="button" data-i18n="modalOk">Подтвердить</button>
+				</div>
+			</div>
+		</div>
+
+		<div class="toast-stack" id="toast-stack"></div>
+		<script src="app.js"></script>
+	</body>
+</html>

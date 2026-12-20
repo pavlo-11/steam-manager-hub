@@ -1,0 +1,146 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v11.0/win-x64",
+    "signature": ""
+  },
+  "compilationOptions": {},
+  "targets": {
+    ".NETCoreApp,Version=v11.0": {},
+    ".NETCoreApp,Version=v11.0/win-x64": {
+      "ArchiSteamFarm.OfficialPlugins.MobileAuthenticator/7.0.0.12": {
+        "runtime": {
+          "ArchiSteamFarm.OfficialPlugins.MobileAuthenticator.dll": {}
+        },
+        "resources": {
+          "be-BY/ArchiSteamFarm.OfficialPlugins.MobileAuthenticator.resources.dll": {
+            "locale": "be-BY"
+          },
+          "bg-BG/ArchiSteamFarm.OfficialPlugins.MobileAuthenticator.resources.dll": {
+            "locale": "bg-BG"
+          },
+          "bs-Latn/ArchiSteamFarm.OfficialPlugins.MobileAuthenticator.resources.dll": {
+            "locale": "bs-Latn"
+          },
+          "ca-ES/ArchiSteamFarm.OfficialPlugins.MobileAuthenticator.resources.dll": {
+            "locale": "ca-ES"
+          },
+          "cs-CZ/ArchiSteamFarm.OfficialPlugins.MobileAuthenticator.resources.dll": {
+            "locale": "cs-CZ"
+          },
+          "da-DK/ArchiSteamFarm.OfficialPlugins.MobileAuthenticator.resources.dll": {
+            "locale": "da-DK"
+          },
+          "de-DE/ArchiSteamFarm.OfficialPlugins.MobileAuthenticator.resources.dll": {
+            "locale": "de-DE"
+          },
+          "el-GR/ArchiSteamFarm.OfficialPlugins.MobileAuthenticator.resources.dll": {
+            "locale": "el-GR"
+          },
+          "es-ES/ArchiSteamFarm.OfficialPlugins.MobileAuthenticator.resources.dll": {
+            "locale": "es-ES"
+          },
+          "fa-IR/ArchiSteamFarm.OfficialPlugins.MobileAuthenticator.resources.dll": {
+            "locale": "fa-IR"
+          },
+          "fi-FI/ArchiSteamFarm.OfficialPlugins.MobileAuthenticator.resources.dll": {
+            "locale": "fi-FI"
+          },
+          "fr-FR/ArchiSteamFarm.OfficialPlugins.MobileAuthenticator.resources.dll": {
+            "locale": "fr-FR"
+          },
+          "he-IL/ArchiSteamFarm.OfficialPlugins.MobileAuthenticator.resources.dll": {
+            "locale": "he-IL"
+          },
+          "hr-HR/ArchiSteamFarm.OfficialPlugins.MobileAuthenticator.resources.dll": {
+            "locale": "hr-HR"
+          },
+          "hu-HU/ArchiSteamFarm.OfficialPlugins.MobileAuthenticator.resources.dll": {
+            "locale": "hu-HU"
+          },
+          "id-ID/ArchiSteamFarm.OfficialPlugins.MobileAuthenticator.resources.dll": {
+            "locale": "id-ID"
+          },
+          "it-IT/ArchiSteamFarm.OfficialPlugins.MobileAuthenticator.resources.dll": {
+            "locale": "it-IT"
+          },
+          "ja-JP/ArchiSteamFarm.OfficialPlugins.MobileAuthenticator.resources.dll": {
+            "locale": "ja-JP"
+          },
+          "ka-GE/ArchiSteamFarm.OfficialPlugins.MobileAuthenticator.resources.dll": {
+            "locale": "ka-GE"
+          },
+          "ko-KR/ArchiSteamFarm.OfficialPlugins.MobileAuthenticator.resources.dll": {
+            "locale": "ko-KR"
+          },
+          "lt-LT/ArchiSteamFarm.OfficialPlugins.MobileAuthenticator.resources.dll": {
+            "locale": "lt-LT"
+          },
+          "lv-LV/ArchiSteamFarm.OfficialPlugins.MobileAuthenticator.resources.dll": {
+            "locale": "lv-LV"
+          },
+          "nl-NL/ArchiSteamFarm.OfficialPlugins.MobileAuthenticator.resources.dll": {
+            "locale": "nl-NL"
+          },
+          "no-NO/ArchiSteamFarm.OfficialPlugins.MobileAuthenticator.resources.dll": {
+            "locale": "no-NO"
+          },
+          "pl-PL/ArchiSteamFarm.OfficialPlugins.MobileAuthenticator.resources.dll": {
+            "locale": "pl-PL"
+          },
+          "pt-BR/ArchiSteamFarm.OfficialPlugins.MobileAuthenticator.resources.dll": {
+            "locale": "pt-BR"
+          },
+          "pt-PT/ArchiSteamFarm.OfficialPlugins.MobileAuthenticator.resources.dll": {
+            "locale": "pt-PT"
+          },
+          "qps-Ploc/ArchiSteamFarm.OfficialPlugins.MobileAuthenticator.resources.dll": {
+            "locale": "qps-Ploc"
+          },
+          "ro-RO/ArchiSteamFarm.OfficialPlugins.MobileAuthenticator.resources.dll": {
+            "locale": "ro-RO"
+          },
+          "ru-RU/ArchiSteamFarm.OfficialPlugins.MobileAuthenticator.resources.dll": {
+            "locale": "ru-RU"
+          },
+          "sk-SK/ArchiSteamFarm.OfficialPlugins.MobileAuthenticator.resources.dll": {
+            "locale": "sk-SK"
+          },
+          "sr-Latn/ArchiSteamFarm.OfficialPlugins.MobileAuthenticator.resources.dll": {
+            "locale": "sr-Latn"
+          },
+          "sv-SE/ArchiSteamFarm.OfficialPlugins.MobileAuthenticator.resources.dll": {
+            "locale": "sv-SE"
+          },
+          "th-TH/ArchiSteamFarm.OfficialPlugins.MobileAuthenticator.resources.dll": {
+            "locale": "th-TH"
+          },
+          "tr-TR/ArchiSteamFarm.OfficialPlugins.MobileAuthenticator.resources.dll": {
+            "locale": "tr-TR"
+          },
+          "uk-UA/ArchiSteamFarm.OfficialPlugins.MobileAuthenticator.resources.dll": {
+            "locale": "uk-UA"
+          },
+          "vi-VN/ArchiSteamFarm.OfficialPlugins.MobileAuthenticator.resources.dll": {
+            "locale": "vi-VN"
+          },
+          "zh-Hans/ArchiSteamFarm.OfficialPlugins.MobileAuthenticator.resources.dll": {
+            "locale": "zh-Hans"
+          },
+          "zh-Hant-HK/ArchiSteamFarm.OfficialPlugins.MobileAuthenticator.resources.dll": {
+            "locale": "zh-Hant-HK"
+          },
+          "zh-Hant/ArchiSteamFarm.OfficialPlugins.MobileAuthenticator.resources.dll": {
+            "locale": "zh-Hant"
+          }
+        }
+      }
+    }
+  },
+  "libraries": {
+    "ArchiSteamFarm.OfficialPlugins.MobileAuthenticator/7.0.0.12": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    }
+  }
+}

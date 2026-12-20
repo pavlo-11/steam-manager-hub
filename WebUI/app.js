@@ -1,0 +1,2250 @@
+(() => {
+  const I18N = {
+    russian: {
+      brandSub: 'STEAM MANAGER',
+      navWorkspace: 'РАЗДЕЛЫ',
+      navLibrary: 'Библиотека',
+      navAchievements: 'Достижения',
+      navChains: 'Цепочки планов',
+      navSettings: 'Настройки',
+      navFaq: 'Справка',
+      libTitle: 'Библиотека игр',
+      libSubtitle: 'Выберите игру — она откроется в отдельном окне достижений',
+      bulkTitle: 'Массовая обработка',
+      bulkSelectGame: 'В очередь',
+      bulkSelectionCount: 'Выбрано игр: {count}',
+      bulkSelectAll: 'Выбрать все',
+      bulkClearSelection: 'Снять выбор',
+      bulkWarning: 'Массовые операции выполняются последовательно. Перед изменением каждой игры создаётся отдельный бэкап.',
+      bulkUnlock: 'Открыть все закрытые достижения',
+      bulkReset: 'Сбросить достижения и статистику выбранных игр',
+      bulkProgressTitle: 'Ход массовой обработки',
+      bulkSucceeded: 'успешно',
+      bulkSkipped: 'пропущено',
+      bulkErrors: 'ошибки',
+      bulkStatsUnavailable: 'нет статистики',
+      bulkSaveFailed: 'не сохранено',
+      bulkRemaining: 'осталось',
+      bulkPause: 'Пауза',
+      bulkResume: 'Продолжить',
+      bulkStop: 'Остановить очередь',
+      bulkSaveReport: 'Сохранить отчёт JSON',
+      bulkAck: 'Я ознакомился с предупреждением и понимаю возможные последствия.',
+      bulkDisclaimer: 'В отдельных играх могут действовать собственные системы защиты, серверные проверки и правила разработчиков. Также сторонние сервисы статистики достижений могут ограничивать участие в рейтингах.\n\nИспользуйте функцию осознанно. SAM не гарантирует отсутствие санкций со стороны Valve или разработчиков игр.',
+      bulkNotificationTip: 'Рекомендация: отключите уведомления о получении достижений в Steam перед массовой обработкой.',
+      bulkNotificationHowTo: 'Как это сделать',
+      asfTitle: 'Фарм карточек',
+      asfIntro: 'Настройте ASF один раз, затем запускайте его и управляйте ботом отсюда.',
+      asfStepConnect: 'Подключение', asfStepConnectHelp: 'Технические параметры заполнены автоматически. Укажите имя бота и сохраните настройки.',
+      asfTechnical: 'Дополнительные настройки ASF', asfFarmTitle: 'Выберите режим',
+      asfFarmHelp: 'Одновременно работает только одна задача. При переключении SAM завершит текущую операцию.',
+      asfGuideTitle: 'Первый запуск: короткий гид',
+      asfGuideStep1: 'ASF поставляется рядом с SAM. Проверьте путь к ArchiSteamFarm.exe и IPC-адрес, включите и сохраните ASF IPC.',
+      asfGuideStep2: 'Введите имя бота и сохраните настройки, проверьте подключение, затем создайте бота ниже.',
+      asfGuideStep3: 'Enter the login and password for the Steam account shown in SAM. ASF encrypts the password; SAM does not save it.',
+      asfGuideStep4: 'Подтвердите аккаунт и создание. ASF перезапустится, загрузит конфигурацию и начнёт вход.',
+      asfGuideStep5: 'Если потребуется Steam Guard или 2FA, передайте одноразовый код в поле ниже. Затем управляйте фармом здесь.',
+      asfGuideNote: 'Steam Guard может потребоваться при первом входе бота; следуйте запросам самого ASF.',
+      asfOpenGenerator: 'Открыть официальный генератор конфигурации ASF',
+      asfCreateTitle: 'Создать бота в SAM',
+      asfBotSetup: 'Бот и вход в Steam',
+      asfCreateHelp: 'Укажите данные именно того аккаунта, который показан выше. Пароль будет передан ASF для шифрования и не сохранится в SAM.',
+      asfSteamLogin: 'Логин Steam', asfSteamPassword: 'Пароль Steam',
+      asfSameAccount: 'Подтверждаю, что данные относятся к показанному аккаунту Steam.',
+      asfCreateButton: 'Создать и подключить бота',
+      asfRestartNote: 'Для загрузки новой конфигурации ASF перезапустится; другие боты этого процесса тоже временно отключатся.',
+      asfCodeType: 'Тип кода', asfSteamGuard: 'Steam Guard', asfTwoFactor: 'Мобильный код 2FA',
+      asfCode: 'Код подтверждения', asfSubmitCode: 'Передать код ASF',
+      asfCreateConfirm: 'Сохранить конфигурацию нового бота с выключенным автозапуском?',
+      sidebarResize: 'Изменить ширину бокового меню', schedulerResize: 'Изменить ширину боковой панели',
+      navAsf: 'Фарм карточек', asfAccountHeading: 'Аккаунт', asfFarmHeading: 'Фарм', asfHelpLink: 'Фарм карточек · ASF IPC',
+      asfSwitch: 'Переключиться', asfConfirmStopProcess: 'Завершить процесс ASF, запущенный из SAM? Все его боты остановятся.',
+      asfConfirmBotAction: 'Выполнить команду «{action}» для аккаунта {account}?',
+      refreshGameStatsConfirm: 'Получить актуальный статус достижений? При включённой интеграции SAM может остановить привязанного бота ASF.',
+      asfSwitchToFarm: 'SAM использует игровую сессию Steam. Для запуска фарма карточек необходимо завершить текущую сессию SAM. Продолжить?',
+      asfCloseGameWindows: 'SAM использует игровую сессию Steam. Чтобы начать фарм, SAM закроет окна достижений, которые Steam отслеживает как запущенную игру. Остальные окна останутся открытыми. Продолжить?',
+      asfAccountLabel: 'Аккаунт Steam', asfExecutableLabel: 'Исполняемый файл ASF',
+      asfExecutablePlaceholder: 'Путь к ArchiSteamFarm.exe', asfBrowse: 'Обзор',
+      asfAddressLabel: 'Адрес IPC', asfPasswordLabel: 'Пароль IPC',
+      asfPasswordPlaceholder: 'Пустое поле оставляет сохранённый пароль', asfBotLabel: 'Имя бота ASF',
+      asfEnabledLabel: 'Использовать ASF IPC', asfLeaveRunningLabel: 'Оставлять ASF работать после закрытия SAM',
+      asfSave: 'Сохранить', asfCheck: 'Проверить подключение',
+      asfProcessHelp: '«Запустить ASF» запускает отдельный процесс программы. Кнопка «Запустить» ниже подключает именно Steam-бота. При запуске ASF из SAM его консоль скрыта.',
+      asfStartProcess: 'Запустить ASF', asfStopProcess: 'Завершить ASF',
+      asfStageProcess: 'Запуск процесса ASF', asfStageCore: 'Инициализация процесса ASF',
+      asfStageGlobalDatabaseAndServices: 'Инициализация базы данных и сервисов',
+      asfStagePlugins: 'Загрузка плагинов ASF', asfStageWaitingForIpc: 'Ожидание готовности IPC',
+      asfInitialSetupHelp: 'Первоначальная настройка ASF может занять несколько минут. Программа автоматически продолжит работу после завершения инициализации.',
+      asfQueuedCreate: 'Запрос создания бота сохранён в памяти. Он будет передан один раз после готовности IPC; повторно нажимать не нужно.',
+      asfStoppedBeforeIpc: 'ASF завершился до готовности IPC. Данные формы остались на экране.',
+      asfConfirmStopDuringInit: 'IPC ещё не готов. SAM сначала попробует штатно остановить ASF, а если это невозможно — завершит только собственный процесс. Принудительная остановка может прервать запись базы данных. Продолжить?',
+      asfBotStart: 'Запустить бота', asfBotResume: 'Продолжить фарм', asfBotPause: 'Пауза',
+      asfBotStop: 'Остановить бота', asfAdvanced: 'Привязки и восстановление',
+      bulkNotificationStep1: 'В Steam откройте «Настройки» → «Уведомления».',
+      bulkNotificationStep2: 'Отключите всплывающее уведомление и звук для получения достижения.',
+      bulkNotificationNote: 'Названия и расположение параметров могут отличаться в версии клиента.',
+      bulkConfirmCount: 'Будут обработаны выбранные игры: {count}.',
+      bulkConfirmUnlockTitle: 'Подтверждение массовой разблокировки',
+      bulkConfirmResetTitle: 'Подтверждение массового сброса',
+      bulkOperationUnlock: 'Массовая разблокировка',
+      bulkOperationReset: 'Массовый сброс',
+      bulkStatusIdle: 'Не запущено',
+      bulkStatusRunning: 'Выполняется',
+      bulkStatusPausing: 'Завершает текущую игру',
+      bulkStatusPaused: 'На паузе',
+      bulkStatusStopped: 'Остановлено',
+      bulkStatusCompleted: 'Завершено',
+      bulkWorkerStarting: 'Запуск очереди…',
+      bulkWorkerConnecting: 'Подключение к Steamworks…',
+      bulkWorkerStartingWorker: 'Запуск окна SAM для этой игры…',
+      bulkWorkerWorkerRunning: 'Окно SAM обрабатывает игру…',
+      bulkWorkerRequestingStats: 'Ожидание статистики Steam…',
+      bulkWorkerCreatingBackup: 'Создание резервной копии…',
+      bulkWorkerUnlockingAchievements: 'Обработка достижений…',
+      bulkWorkerResettingAchievements: 'Сброс статистики…',
+      bulkWorkerPausedBetweenGames: 'Пауза между играми',
+      bulkWorkerFinishingCurrentGame: 'Завершает текущую игру перед паузой…',
+      bulkWorkerStoppingAfterCurrentGame: 'Остановится после текущей игры…',
+      bulkWorkerResuming: 'Продолжение очереди…',
+      bulkWorkerCompleted: 'Очередь завершена',
+      bulkWorkerStopped: 'Очередь остановлена',
+      bulkWorkerPaused: 'Очередь приостановлена',
+      bulkWorkerResumedAfterRestart: 'Восстановлено после перезапуска; ожидает продолжения',
+      bulkWorkerPersistenceFailed: 'Не удалось сохранить очередь на диск; обработка приостановлена',
+      bulkResultDone: 'Успешно',
+      bulkResultSkipped: 'Пропущено',
+      bulkResultError: 'Ошибка',
+      bulkResultStatsUnavailable: 'Статистика недоступна',
+      bulkResultSaveFailed: 'Не удалось сохранить',
+      bulkReportEmpty: 'Проблемных игр нет.',
+      bulkNoGames: 'Выберите игры для массовой обработки.',
+      bulkActiveConflict: 'Сначала остановите активную обработку и вернитесь в главное меню.',
+      bulkConfirmRequired: 'Подтвердите предупреждение перед запуском массовой обработки.',
+      btnSync: 'Синхронизировать',
+      kpiTotalGames: 'Игр в библиотеке',
+      kpiInstalled: 'Установлено',
+      kpiInstalledGames: 'Установлено игр',
+      kpiOwned: 'Подтверждено Steam',
+      kpiClient: 'Статус Steam',
+      steamOffline: 'Не запущен',
+      steamOnline: 'В сети',
+      steamSearching: 'Поиск…',
+      searchLibPh: 'Поиск по названию или AppID (Ctrl+F)...',
+      filterAll: 'Все',
+      filterInstalled: 'Установлены',
+      sortDefault: 'Сначала установленные',
+      sortName: 'По названию (А–Я)',
+      sortAppId: 'По AppID',
+      sortLastPlayed: 'По последнему запуску',
+      sortPlaytime: 'По времени игры',
+      btnShowMore: 'Показать ещё',
+      libEmptyTitle: 'Игры не найдены',
+      libEmptyDesc: 'Нажмите «Синхронизировать», чтобы просканировать Steam, или введите запрос в поиск.',
+      achPickTitle: 'Игра не выбрана',
+      achPickDesc: 'Откройте нужную игру из библиотеки — для неё откроется окно достижений.',
+      btnToLibrary: 'К библиотеке',
+      btnBackLib: 'К библиотеке',
+      btnCloseGame: 'Завершить процесс',
+      statTotal: 'всего',
+      statUnlocked: 'открыто',
+      statLocked: 'закрыто',
+      statHidden: 'скрытых',
+      schemaWarnTitle: 'Схема достижений пока не загружена',
+      schemaWarnDesc: 'SAM запрашивает схему у Steam. Запускать игру вручную не требуется.',
+      searchAchPh: 'Поиск достижений (Ctrl+F)...',
+      achFilterLocked: 'Закрытые',
+      achFilterUnlocked: 'Открытые',
+      achFilterHidden: 'Скрытые',
+      btnSelLocked: 'Выбрать закрытые',
+      btnUnselAll: 'Снять выбор',
+      btnLockSelected: 'Закрыть выбранные',
+      btnSortRarity: 'По редкости',
+      btnSortSchema: 'По базе',
+      btnSaveJson: 'Сохранить JSON',
+      btnLoadJson: 'Загрузить JSON',
+      btnResetAll: 'Полный сброс',
+      thAchievement: 'Достижение',
+      thDelay: 'Пауза (мм:сс)',
+      thExact: 'Время открытия',
+      thOrder: 'Порядок',
+      thStatus: 'Статус',
+      achEmptyTitle: 'Ничего не найдено',
+      achEmptyDesc: 'Измените фильтр или поисковый запрос.',
+      lblPresets: 'ПРЕСЕТЫ:',
+      presetAll: 'Всё сразу',
+      presetStory: 'Сюжет (25–55м)',
+      presetSide: 'Побочки (8–20м)',
+      presetFast: 'Быстро (4–7с)',
+      btnApply: 'Применить',
+      btnRunSched: 'Запустить планировщик',
+      btnStopSched: 'Остановить',
+      schedulerGuideTitle: 'Как запланировать достижения',
+      schedulerStep1Title: '1. Выберите достижения',
+      schedulerStep1Body: 'Поставьте галочки у закрытых достижений, которые нужно открыть.',
+      schedulerStep2Title: '2. Задайте время',
+      schedulerStep2Body: 'Для каждого достижения укажите паузу или время на часах. Пресеты применяются к выбранным строкам.',
+      schedulerStep3Title: '3. Запустите очередь',
+      schedulerStep3Body: 'Нажмите кнопку запуска и оставьте это окно открытым до завершения очереди.',
+      schedulerDelayHelp: 'Пауза после предыдущего достижения. Формат мм:сс или чч:мм:сс.',
+      schedulerExactHelp: 'Локальное время на компьютере, формат чч:мм. Если оно уже прошло, запуск будет завтра.',
+      schedulerDelayPlaceholder: 'мм:сс',
+      schedulerExactPlaceholder: 'чч:мм',
+      schedulerCustomPlaceholder: 'мм:сс',
+      schedulerCustomTitle: 'Задержка: минуты:секунды или часы:минуты:секунды',
+      schedulerApplySelected: 'Применить к выбранным',
+      chainBadge: 'Цепочка',
+      gameInstalled: 'Установлена',
+      gameOwned: 'Доступна аккаунту',
+      gameNoAccess: 'Нет действующего права доступа',
+      gameAccountChanged: 'Аккаунт изменился. Откройте игру заново из текущей библиотеки.',
+      gameNoAchievements: 'У этой игры нет достижений.',
+      gameCached: 'Кэш',
+      hiddenBadge: 'Скрытое',
+      hiddenAchievement: 'Скрытое достижение',
+      hiddenAchievementTitle: 'Скрытое достижение (спойлер)',
+      spoilerShow: 'Показать',
+      spoilerHide: 'Скрыть',
+      spoilerHelp: 'Нажмите «Показать», чтобы раскрыть описание и иконку',
+      queueImmediately: 'В очереди • Сразу',
+      noGameSelected: 'Сначала откройте игру',
+      deleteTitle: 'Удалить',
+      loadTitle: 'Загрузить',
+      minuteShort: 'мин',
+      taskCount: 'задач',
+      gameHours: 'ч',
+      statusRunning: 'ВЫПОЛНЯЕТСЯ',
+      confirmLockTitle: 'Выборочное закрытие',
+      confirmLockBody: 'Закрыть обратно выбранные достижения ({count} шт.)?',
+      confirmResetTitle: 'Полный сброс прогресса',
+      confirmResetBody: 'Сбросить все достижения и статистику этой игры? Перед сбросом сохранится резервная копия.',
+      selectUnlockedWarning: 'Отметьте открытые достижения.',
+      chainGuideTitle: 'Как работает цепочка игр',
+      chainStep1: 'Сохраните план JSON на странице достижений нужной игры.',
+      chainStep2: 'Добавьте один или несколько JSON-планов в очередь и расставьте их по порядку.',
+      chainStep3: 'Нажмите «Запустить цепочку». Игры и планы выполняются по очереди.',
+      chainTitle: 'Цепочки планов',
+      chainSubtitle: 'Последовательное выполнение JSON-расписаний для разных игр',
+      btnAddJson: '+ Добавить JSON',
+      btnClear: 'Очистить',
+      btnStartChain: 'Запустить цепочку',
+      btnStopChain: 'Остановить цепочку',
+      chainRunningText: 'Выполнение цепочки...',
+      schedulerNamePh: 'Название расписания',
+      schedulerSaveTemplate: 'Сохранить шаблон',
+      schedulerSearchPh: 'Поиск по названию или AppID',
+      quickSchedule: 'Быстрое расписание',
+      quickScheduleHelp: 'Добавляет выбранные достижения этой игры в очередь. После добавления запустите цепочку выше.',
+      schedulerGameLabel: 'Игра',
+      schedulerDelayLabel: 'Запуск через',
+      schedulerAddTask: 'Добавить в расписание',
+      schedulerQueueTitle: 'Очередь выполнения',
+      schedulerSavedTitle: 'Сохранённые расписания',
+      schedulerHistoryTitle: 'История',
+      schedulerNext: 'Следующая задача',
+      schedulerRemaining: 'Осталось',
+      schedulerPause: 'Пауза',
+      schedulerResume: 'Продолжить',
+      schedulerSkip: 'Пропустить',
+      schedulerRetry: 'Повторить ошибку',
+      emptySchedules: 'Нет сохранённых расписаний',
+      emptyHistory: 'История выполнения пуста',
+      chainEmptyTitle: 'Список цепочки пуст',
+      chainEmptyDesc: 'Сохраните JSON-планы в играх и добавьте их сюда — программа выполнит их по очереди.',
+      btnPickJson: '+ Выбрать JSON-планы',
+      setTitle: 'Настройки и оформление',
+      setSubtitle: 'Сохраняются для всех окон и применяются сразу',
+      btnResetDefaults: 'Сбросить стиль',
+      setThemeTitle: 'Цветовая тема',
+      themeMidnight: 'Тёмно-синий',
+      themeSlate: 'Графитовый',
+      themeAmoled: 'Чёрный',
+      themeSteam: 'Классика Valve',
+      themePurple: 'Индиго',
+      themeWarm: 'Тёплый',
+      setLangBehaviorTitle: 'Язык и поведение',
+      setLangLabel: 'Язык интерфейса',
+      setSpoilersTitle: 'Скрывать спойлеры по умолчанию',
+      setSpoilersDesc: 'Скрывает названия и описания секретных достижений',
+      faqTitle: 'Справка и горячие клавиши',
+      faqSubtitle: 'Простые ответы о том, как всё устроено',
+      btnOpenBackups: 'Открыть папку бэкапов',
+      faqQ1: 'Почему при нажатии на игру открывается отдельное окно?',
+      faqA1: 'Steam привязывает одно подключение к конкретной игре (AppID). Отдельное окно не даёт играм мешать друг другу и позволяет открыть сразу несколько игр.',
+      faqQ2: 'Как открыть или закрыть достижения по расписанию?',
+      faqA2: 'Отметьте достижения, задайте для них паузу или время на часах, затем запустите очередь. Пресеты применяются к выбранным достижениям. Оставьте окно открытым до завершения.',
+      faqQ3: 'Как работают «Цепочки планов»?',
+      faqA3: 'Сначала сохраните JSON-планы в нужных играх, затем добавьте их в раздел «Цепочки планов». Программа выполнит их один за другим в заданном порядке.',
+      faqQ4: 'Пишет «Файл схемы не найден» — что делать?',
+      faqA4: 'SAM запрашивает схему достижений у клиента Steam. Устанавливать или запускать игру вручную не требуется.',
+      faqQ5: 'Есть ли страховка перед полным сбросом?',
+      faqA5: 'Перед сбросом автоматически создаётся JSON-бэкап в папке бэкапов. Массовая обработка пишет этапы, результаты и ошибки в файл bulk_processing.log в папке данных SAM.',
+      hkTitle: 'Горячие клавиши',
+      hkSearch: 'Поиск по играм или достижениям',
+      hkEsc: 'Закрыть окно подтверждения',
+      hkEnter: 'Применить свой таймер',
+      hkDevTools: 'Открыть DevTools WebView2',
+      aboutVer: 'Версия',
+      aboutRender: 'Рендер',
+      aboutDir: 'Данные',
+      modalTitle: 'Подтверждение',
+      modalCancel: 'Отмена',
+      modalOk: 'Подтвердить'
+    },
+    english: {
+      brandSub: 'STEAM MANAGER',
+      navWorkspace: 'SECTIONS',
+      navLibrary: 'Library',
+      navAchievements: 'Achievements',
+      navChains: 'Plan Chains',
+      navSettings: 'Settings',
+      navFaq: 'Help',
+      libTitle: 'Game Library',
+      libSubtitle: 'Pick a game — it opens in its own achievements window',
+      bulkTitle: 'Bulk processing',
+      bulkSelectGame: 'Select',
+      bulkSelectionCount: 'Selected games: {count}',
+      bulkSelectAll: 'Select all',
+      bulkClearSelection: 'Clear selection',
+      bulkWarning: 'Bulk operations run sequentially. A separate backup is created before each game is changed.',
+      bulkUnlock: 'Unlock all locked achievements',
+      bulkReset: 'Reset achievements and stats for selected games',
+      bulkProgressTitle: 'Bulk processing progress',
+      bulkSucceeded: 'succeeded',
+      bulkSkipped: 'skipped',
+      bulkErrors: 'errors',
+      bulkStatsUnavailable: 'stats unavailable',
+      bulkSaveFailed: 'save failed',
+      bulkRemaining: 'remaining',
+      bulkPause: 'Pause',
+      bulkResume: 'Resume',
+      bulkStop: 'Stop queue',
+      bulkSaveReport: 'Save JSON report',
+      bulkAck: 'I have read the warning and understand the possible consequences.',
+      bulkDisclaimer: 'Some games may have their own protection systems, server checks, and developer rules. Third-party achievement statistics services may also restrict leaderboard participation.\n\nUse this feature with care. SAM cannot guarantee that Valve or game developers will not impose sanctions.',
+      bulkNotificationTip: 'Recommendation: turn off Steam achievement notifications before bulk processing.',
+      bulkNotificationHowTo: 'How to do this',
+      asfTitle: 'Card Farming',
+      asfIntro: 'Set up ASF once, then start it and manage the bot here.',
+      asfStepConnect: 'Connection', asfStepConnectHelp: 'Technical settings are filled in automatically. Enter the bot name and save.',
+      asfTechnical: 'Additional ASF settings', asfFarmTitle: 'Choose a mode',
+      asfFarmHelp: 'Only one task runs at a time. SAM will finish the current operation before switching.',
+      asfGuideTitle: 'First run: quick guide',
+      asfGuideStep1: 'ASF is shipped with SAM. Check the ArchiSteamFarm.exe path and IPC address, then enable and save ASF IPC.',
+      asfGuideStep2: 'Enter a bot name, save the settings, check the connection, then create the bot below.',
+      asfGuideStep3: 'Enter the login and password for the Steam account shown in SAM. ASF encrypts the password; SAM does not save it.',
+      asfGuideStep4: 'Confirm the account and creation. ASF restarts, loads the configuration, and starts logging in.',
+      asfGuideStep5: 'If Steam Guard or 2FA is requested, submit the one-time code below. Then manage farming here.',
+      asfGuideNote: 'Steam Guard may be required on the bot’s first login; follow ASF’s own prompts.',
+      asfOpenGenerator: 'Open the official ASF config generator',
+      asfCreateTitle: 'Create a bot in SAM',
+      asfBotSetup: 'Bot and Steam sign-in',
+      asfCreateHelp: 'Enter credentials for the Steam account shown above. ASF will encrypt the password; SAM will not save it.',
+      asfSteamLogin: 'Steam login', asfSteamPassword: 'Steam password',
+      asfSameAccount: 'I confirm these credentials belong to the Steam account shown above.',
+      asfCreateButton: 'Create and connect bot',
+      asfRestartNote: 'ASF will restart to load the new configuration; its other bots will temporarily disconnect too.',
+      asfCodeType: 'Code type', asfSteamGuard: 'Steam Guard', asfTwoFactor: 'Mobile 2FA code',
+      asfCode: 'Verification code', asfSubmitCode: 'Send code to ASF',
+      asfCreateConfirm: 'Save the new bot configuration with autostart disabled?',
+      sidebarResize: 'Resize sidebar', schedulerResize: 'Resize scheduler panel',
+      navAsf: 'Card farming', asfAccountHeading: 'Account', asfFarmHeading: 'Farming', asfHelpLink: 'Card farming · ASF IPC',
+      asfSwitch: 'Switch', asfConfirmStopProcess: 'Stop the ASF process started by SAM? Its bots will stop.',
+      asfConfirmBotAction: 'Run the command “{action}” for account {account}?',
+      refreshGameStatsConfirm: 'Fetch live achievements? If ASF integration is enabled, SAM may stop the bound bot.',
+      asfSwitchToFarm: 'SAM is using a Steam game session. Starting card farming will end that session. Continue?',
+      asfCloseGameWindows: 'SAM is using a Steam game session. To start farming, SAM will close the achievement windows that Steam tracks as running games. Other windows will stay open. Continue?',
+      asfAccountLabel: 'Steam account', asfExecutableLabel: 'ASF executable',
+      asfExecutablePlaceholder: 'Path to ArchiSteamFarm.exe', asfBrowse: 'Browse',
+      asfAddressLabel: 'IPC address', asfPasswordLabel: 'IPC password',
+      asfPasswordPlaceholder: 'Leave blank to keep the saved password', asfBotLabel: 'ASF bot name',
+      asfEnabledLabel: 'Use ASF IPC', asfLeaveRunningLabel: 'Keep ASF running after SAM closes',
+      asfSave: 'Save', asfCheck: 'Check connection',
+      asfProcessHelp: '“Start ASF” launches the separate ASF process. The “Start” button below connects the Steam bot. ASF’s console is hidden when launched by SAM.',
+      asfStartProcess: 'Start ASF', asfStopProcess: 'Stop ASF',
+      asfStageProcess: 'Starting ASF process', asfStageCore: 'Initializing ASF process',
+      asfStageGlobalDatabaseAndServices: 'Initializing database and services',
+      asfStagePlugins: 'Loading ASF plugins', asfStageWaitingForIpc: 'Waiting for IPC to become ready',
+      asfInitialSetupHelp: 'ASF first-time setup may take several minutes. SAM will continue automatically when initialization finishes.',
+      asfQueuedCreate: 'Bot creation is held in memory and will be sent once when IPC is ready. You do not need to click again.',
+      asfStoppedBeforeIpc: 'ASF stopped before IPC became ready. The form entries remain on screen.',
+      asfConfirmStopDuringInit: 'IPC is not ready yet. SAM will try a graceful ASF shutdown first and, if unavailable, stop only its own process. A forced stop may interrupt a database write. Continue?',
+      asfBotStart: 'Start bot', asfBotResume: 'Resume farming', asfBotPause: 'Pause',
+      asfBotStop: 'Stop bot', asfAdvanced: 'Bindings and recovery',
+      bulkNotificationStep1: 'In Steam, open Settings → Notifications.',
+      bulkNotificationStep2: 'Turn off the achievement popup and sound.',
+      bulkNotificationNote: 'Option names and locations can vary between client versions.',
+      bulkConfirmCount: 'Selected games to process: {count}.',
+      bulkConfirmUnlockTitle: 'Confirm bulk unlock',
+      bulkConfirmResetTitle: 'Confirm bulk reset',
+      bulkOperationUnlock: 'Bulk unlock',
+      bulkOperationReset: 'Bulk reset',
+      bulkStatusIdle: 'Not started',
+      bulkStatusRunning: 'Running',
+      bulkStatusPausing: 'Finishing current game',
+      bulkStatusPaused: 'Paused',
+      bulkStatusStopped: 'Stopped',
+      bulkStatusCompleted: 'Completed',
+      bulkWorkerStarting: 'Starting queue…',
+      bulkWorkerConnecting: 'Connecting to Steamworks…',
+      bulkWorkerStartingWorker: 'Launching the SAM window for this game…',
+      bulkWorkerWorkerRunning: 'The SAM window is processing this game…',
+      bulkWorkerRequestingStats: 'Waiting for Steam stats…',
+      bulkWorkerCreatingBackup: 'Creating backup…',
+      bulkWorkerUnlockingAchievements: 'Processing achievements…',
+      bulkWorkerResettingAchievements: 'Resetting stats…',
+      bulkWorkerPausedBetweenGames: 'Paused between games',
+      bulkWorkerFinishingCurrentGame: 'Finishing current game before pausing…',
+      bulkWorkerStoppingAfterCurrentGame: 'Will stop after the current game…',
+      bulkWorkerResuming: 'Resuming queue…',
+      bulkWorkerCompleted: 'Queue completed',
+      bulkWorkerStopped: 'Queue stopped',
+      bulkWorkerPaused: 'Queue paused',
+      bulkWorkerResumedAfterRestart: 'Restored after restart; waiting to resume',
+      bulkWorkerPersistenceFailed: 'Could not save the queue; processing paused',
+      bulkResultDone: 'Succeeded',
+      bulkResultSkipped: 'Skipped',
+      bulkResultError: 'Error',
+      bulkResultStatsUnavailable: 'Stats unavailable',
+      bulkResultSaveFailed: 'Save failed',
+      bulkReportEmpty: 'No problem games.',
+      bulkNoGames: 'Select games for bulk processing.',
+      bulkActiveConflict: 'Stop active processing and return to the main menu first.',
+      bulkConfirmRequired: 'Acknowledge the warning before starting bulk processing.',
+      btnSync: 'Sync Library',
+      kpiTotalGames: 'Games in Library',
+      kpiInstalled: 'Installed',
+      kpiInstalledGames: 'Installed games',
+      kpiOwned: 'Verified by Steam',
+      kpiClient: 'Steam Status',
+      steamOffline: 'Not running',
+      steamOnline: 'Online',
+      steamSearching: 'Searching…',
+      searchLibPh: 'Search by name or AppID (Ctrl+F)...',
+      filterAll: 'All',
+      filterInstalled: 'Installed',
+      sortDefault: 'Installed first',
+      sortName: 'By name (A–Z)',
+      sortAppId: 'By AppID',
+      sortLastPlayed: 'By last played',
+      sortPlaytime: 'By playtime',
+      btnShowMore: 'Show more',
+      libEmptyTitle: 'No games found',
+      libEmptyDesc: 'Click Sync Library to scan Steam or type a search query.',
+      achPickTitle: 'No game selected',
+      achPickDesc: 'Open a game from the Library to launch its achievements window.',
+      btnToLibrary: 'To Library',
+      btnBackLib: 'Back to Library',
+      btnCloseGame: 'End process',
+      statTotal: 'total',
+      statUnlocked: 'unlocked',
+      statLocked: 'locked',
+      statHidden: 'hidden',
+      schemaWarnTitle: 'Achievement schema is not loaded yet',
+      schemaWarnDesc: 'SAM is requesting the schema from Steam. You do not need to launch the game manually.',
+      searchAchPh: 'Search achievements (Ctrl+F)...',
+      achFilterLocked: 'Locked',
+      achFilterUnlocked: 'Unlocked',
+      achFilterHidden: 'Hidden',
+      btnSelLocked: 'Select locked',
+      btnUnselAll: 'Clear selection',
+      btnLockSelected: 'Lock selected',
+      btnSortRarity: 'By rarity',
+      btnSortSchema: 'By schema',
+      btnSaveJson: 'Save JSON',
+      btnLoadJson: 'Load JSON',
+      btnResetAll: 'Full reset',
+      thAchievement: 'Achievement',
+      thDelay: 'Wait (mm:ss)',
+      thExact: 'Unlock at',
+      thOrder: 'Order',
+      thStatus: 'Status',
+      achEmptyTitle: 'Nothing found',
+      achEmptyDesc: 'Try another filter or search query.',
+      lblPresets: 'PRESETS:',
+      presetAll: 'All at once',
+      presetStory: 'Story (25–55m)',
+      presetSide: 'Side (8–20m)',
+      presetFast: 'Fast (4–7s)',
+      btnApply: 'Apply',
+      btnRunSched: 'Start scheduler',
+      btnStopSched: 'Stop',
+      schedulerGuideTitle: 'Schedule achievements in three steps',
+      schedulerStep1Title: '1. Select achievements',
+      schedulerStep1Body: 'Check the locked achievements you want to unlock.',
+      schedulerStep2Title: '2. Set the timing',
+      schedulerStep2Body: 'Set a delay or a clock time for each achievement. Presets apply to the selected rows.',
+      schedulerStep3Title: '3. Start the queue',
+      schedulerStep3Body: 'Start the scheduler and keep this window open until the queue finishes.',
+      schedulerDelayHelp: 'Wait after the previous achievement. Use mm:ss or hh:mm:ss.',
+      schedulerExactHelp: 'Your computer’s local time, in HH:mm format. If the time has passed, it runs tomorrow.',
+      schedulerDelayPlaceholder: 'mm:ss',
+      schedulerExactPlaceholder: 'HH:mm',
+      schedulerCustomPlaceholder: 'mm:ss',
+      schedulerCustomTitle: 'Delay: minutes:seconds or hours:minutes:seconds',
+      schedulerApplySelected: 'Apply to selected',
+      chainBadge: 'Chain',
+      gameInstalled: 'Installed',
+      gameOwned: 'Available to this account',
+      gameNoAccess: 'No valid access to this game',
+      gameAccountChanged: 'The account changed. Reopen this game from the current library.',
+      gameNoAchievements: 'This game has no achievements.',
+      gameCached: 'Cached',
+      hiddenBadge: 'Hidden',
+      hiddenAchievement: 'Hidden achievement',
+      hiddenAchievementTitle: 'Hidden achievement (spoiler)',
+      spoilerShow: 'Show',
+      spoilerHide: 'Hide',
+      spoilerHelp: 'Click “Show” to reveal the description and icon',
+      queueImmediately: 'Queued • Immediately',
+      noGameSelected: 'Open a game first',
+      deleteTitle: 'Delete',
+      loadTitle: 'Load',
+      minuteShort: 'min',
+      taskCount: 'tasks',
+      gameHours: 'h',
+      statusRunning: 'RUNNING',
+      confirmLockTitle: 'Lock selected achievements',
+      confirmLockBody: 'Lock the selected achievements again ({count})?',
+      confirmResetTitle: 'Reset achievement progress',
+      confirmResetBody: 'Reset all achievements and stats for this game? A backup will be saved first.',
+      selectUnlockedWarning: 'Select unlocked achievements first.',
+      chainGuideTitle: 'How a multi-game chain works',
+      chainStep1: 'Save a JSON plan from the achievements page for each game.',
+      chainStep2: 'Add the JSON plans here and arrange them in the order you want.',
+      chainStep3: 'Click “Start chain”. Each game plan runs one after another.',
+      chainTitle: 'Plan Chains',
+      chainSubtitle: 'Run JSON schedules sequentially across games',
+      btnAddJson: '+ Add JSON',
+      btnClear: 'Clear',
+      btnStartChain: 'Start chain',
+      btnStopChain: 'Stop chain',
+      chainRunningText: 'Running chain...',
+      schedulerNamePh: 'Schedule name',
+      schedulerSaveTemplate: 'Save template',
+      schedulerSearchPh: 'Search by name or AppID',
+      quickSchedule: 'Quick schedule',
+      quickScheduleHelp: 'Adds the selected achievements from this game to the queue. Start the chain above when you are ready.',
+      schedulerGameLabel: 'Game',
+      schedulerDelayLabel: 'Start in',
+      schedulerAddTask: 'Add to schedule',
+      schedulerQueueTitle: 'Execution queue',
+      schedulerSavedTitle: 'Saved schedules',
+      schedulerHistoryTitle: 'History',
+      schedulerNext: 'Next task',
+      schedulerRemaining: 'Remaining',
+      schedulerPause: 'Pause',
+      schedulerResume: 'Resume',
+      schedulerSkip: 'Skip',
+      schedulerRetry: 'Retry failed task',
+      emptySchedules: 'No saved schedules',
+      emptyHistory: 'Execution history is empty',
+      chainEmptyTitle: 'Chain list is empty',
+      chainEmptyDesc: 'Save JSON plans inside games and add them here to run them one by one.',
+      btnPickJson: '+ Pick JSON plans',
+      setTitle: 'Settings & Theme',
+      setSubtitle: 'Shared across windows and applied immediately',
+      btnResetDefaults: 'Reset style',
+      setThemeTitle: 'Color Theme',
+      themeMidnight: 'Dark blue',
+      themeSlate: 'Graphite',
+      themeAmoled: 'Black',
+      themeSteam: 'Classic Valve',
+      themePurple: 'Indigo',
+      themeWarm: 'Warm',
+      setLangBehaviorTitle: 'Language & Behavior',
+      setLangLabel: 'Interface language',
+      setSpoilersTitle: 'Hide spoilers by default',
+      setSpoilersDesc: 'Masks titles and descriptions of hidden achievements',
+      faqTitle: 'Help & Hotkeys',
+      faqSubtitle: 'Plain answers on how everything works',
+      btnOpenBackups: 'Open backups folder',
+      faqQ1: 'Why does clicking a game open a separate window?',
+      faqA1: 'Steam binds a connection to a single AppID. Separate windows prevent conflicts and let you open multiple games at once.',
+      faqQ2: 'How do I unlock or lock achievements on a schedule?',
+      faqA2: 'Select achievements, set a delay or a clock time for each one, then start the queue. Presets apply to selected achievements. Keep the window open until the queue finishes.',
+      faqQ3: 'How do Plan Chains work?',
+      faqA3: 'Save JSON plans inside games first, then add them to Plan Chains. They will run sequentially in order.',
+      faqQ4: 'It says "Achievement schema file not found" — what now?',
+      faqA4: 'SAM requests the achievement schema from the Steam client. Installing or launching the game manually is not required.',
+      faqQ5: 'Is there a backup before a full reset?',
+      faqA5: 'A JSON backup is saved before reset. Bulk processing writes its stages, results, and errors to bulk_processing.log in the SAM data folder.',
+      hkTitle: 'Hotkeys',
+      hkSearch: 'Search games or achievements',
+      hkEsc: 'Close confirmation dialog',
+      hkEnter: 'Apply custom timer',
+      hkDevTools: 'Open WebView2 DevTools',
+      aboutVer: 'Version',
+      aboutRender: 'Renderer',
+      aboutDir: 'Data folder',
+      modalTitle: 'Confirmation',
+      modalCancel: 'Cancel',
+      modalOk: 'Confirm'
+    }
+  };
+
+  const state = {
+    page: 'library',
+    shell: {
+      isGameMode: false,
+      activeAppId: 0,
+      steamConnected: false,
+      steamScanning: false,
+      totalGames: 0,
+      installedGames: 0,
+      ownedGames: 0,
+      totalAch: 0,
+      unlockedAch: 0,
+      hiddenAch: 0,
+      settings: {}
+    },
+    library: [],
+    bulk: { status: 'idle', results: [] },
+    libFilter: 'all',
+    libSearch: '',
+    libShown: 120,
+    achievements: [],
+    achFilter: 'all',
+    achSearch: '',
+    achAppId: 0,
+    chain: { running: false, paused: false, activeIndex: -1, items: [], schedules: [], history: [] },
+    schedulerSearch: '',
+    timeInputDrafts: new Map(),
+    timeInputCommitTimers: new Map(),
+    autoSwitchedToGame: false
+  };
+
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+  const coverUrl = id => `https://cdn.cloudflare.steamstatic.com/steam/apps/${id}/header.jpg`;
+  const achIconUrl = (appId, hash) => hash
+    ? `https://steamcdn-a.akamaihd.net/steamcommunity/public/images/apps/${appId}/${hash}`
+    : '';
+
+  function currentDict() {
+    const lang = (state.shell && state.shell.settings && state.shell.settings.language) || 'russian';
+    return I18N[lang] || I18N.russian;
+  }
+
+  const EN_BACKEND_TEXT = {
+    'Открыто': 'Unlocked',
+    'Закрыто': 'Locked',
+    'pending': 'Pending',
+    'running': 'Running',
+    'completed': 'Completed',
+    'done': 'Done',
+    'stopped': 'Stopped',
+    'error': 'Error',
+    'skipped': 'Skipped',
+    'Ошибка Steam': 'Steam error',
+    'Steam не запущен': 'Steam is not running',
+    'Готово к работе': 'Ready',
+    'Steam запущен, аккаунт не обнаружен': 'Steam is running, but no account was found',
+    'Расписание удалено: ': 'Schedule deleted: ',
+    'Расписание сохранено: ': 'Schedule saved: ',
+    'Расписание загружено: ': 'Schedule loaded: ',
+    'Не удалось загрузить планов: ': 'Could not load plans: ',
+    'Очередь выполнена.': 'Queue completed.',
+    'В очереди • Сразу': 'Queued · Immediately',
+    'Остановлено пользователем.': 'Stopped by user.',
+    'Планировщик остановлен.': 'Scheduler stopped.',
+    'Расписание не найдено.': 'Schedule not found.',
+    'Нет подключения к игре.': 'Not connected to the game.',
+    'Steam отклонил сброс статистики.': 'Steam rejected the stats reset.',
+    'Бэкап сохранён, статистика сброшена.': 'Backup saved and stats reset.',
+    'Добавьте задачи в список расписания.': 'Add tasks to the schedule first.',
+    'Неудачных задач для повторения нет.': 'There are no failed tasks to retry.',
+    'Файл задачи для повтора не найден.': 'The task file for retry was not found.',
+    'Не удалось создать файл расписания.': 'Could not create the schedule file.',
+    'Задача добавлена в расписание.': 'Task added to the schedule.',
+    'Список цепочки пуст.': 'The chain is empty.',
+    'Вся цепочка игр завершена.': 'The game chain is complete.',
+    'Цепочка остановлена.': 'Chain stopped.',
+    'Синхронизация библиотеки...': 'Syncing library...',
+    'Библиотека игр': 'Game library',
+    'Закрытие окна завершит процесс программы, игровую сессию и текущие задачи. Продолжить?': 'Closing this window ends the app process, game session, and current tasks. Continue?',
+    'Нет выбранных достижений для сохранения.': 'Select achievements before saving a plan.',
+    'В открытой игре отметьте галочками достижения.': 'Select achievements in the open game.',
+    'Откройте игру, выберите её в быстром расписании и отметьте достижения.': 'Open a game, select it in Quick Schedule, and select achievements.',
+    'Планировщик остановлен.': 'Scheduler stopped.',
+    'Очередь остановлена пользователем.': 'Queue stopped by user.',
+    'Закройте окно, чтобы вернуться в хаб.': 'Close the window to return to the hub.',
+    'Сначала откройте игру.': 'Open a game first.',
+    'Введите паузу в формате мм:сс или чч:мм:сс.': 'Enter a delay as mm:ss or hh:mm:ss.',
+    'Введите точное время в формате чч:мм или чч:мм:сс.': 'Enter a clock time as HH:mm or HH:mm:ss.',
+    'Отметьте закрытые достижения и убедитесь, что игра подключена.': 'Select locked achievements and make sure the game is connected.',
+    'Отметьте открытые достижения.': 'Select unlocked achievements first.',
+    'Библиотека недоступна в окне игры. Закройте окно, чтобы вернуться в хаб.': 'The library is unavailable in a game window. Close it to return to the hub.',
+    'Сначала откройте игру.': 'Open a game first.',
+    'Очередь остановлена пользователем.': 'Queue stopped by user.',
+    'Отсортировано по проценту игроков Steam.': 'Sorted by Steam player unlock rate.',
+    'Глобальная редкость недоступна — сортировка по типу.': 'Global rarity is unavailable; sorted by type.',
+    'Возвращён порядок из базы схемы.': 'Restored the order from the achievement schema.',
+    'Планировщик остановлен.': 'Scheduler stopped.',
+    'Сначала отметьте галочками нужные закрытые достижения.': 'Select the locked achievements you want first.',
+    'Отметьте закрытые достижения и убедитесь, что игра подключена.': 'Select locked achievements and make sure the game is connected.',
+    'Отметьте открытые достижения.': 'Select unlocked achievements first.',
+    'Введите паузу в формате мм:сс или чч:мм:сс.': 'Enter a delay as mm:ss or hh:mm:ss.',
+    'Введите точное время в формате чч:мм или чч:мм:сс.': 'Enter a clock time as HH:mm or HH:mm:ss.',
+    'Пресет применён': 'Preset applied',
+    'Настройки сброшены по умолчанию.': 'Settings reset to defaults.',
+    'План сохранён: ': 'Plan saved: ',
+    'Не удалось прочитать файл плана: ': 'Could not read the plan file: ',
+    'Не удалось прочитать файл плана.': 'Could not read the plan file.',
+    'Загружено достижений: ': 'Achievements loaded: ',
+    'Закрыто достижений: ': 'Achievements locked: ',
+    'Задача добавлена в расписание.': 'Task added to the schedule.',
+    'Открыто окно игры (AppID ': 'Opened game window (AppID ',
+    'Ошибка подключения к AppID ': 'Could not connect to AppID ',
+    'Ошибка выполнения: ': 'Execution error: ',
+    'Ошибка цепочки: ': 'Chain error: ',
+    'Ошибка команды: ': 'Command error: ',
+    'Не удалось открыть папку бэкапов: ': 'Could not open the backups folder: ',
+    'Не удалось открыть окно игры: ': 'Could not open the game window: ',
+    'Не удалось определить путь к исполняемому файлу.': 'Could not locate the application executable.',
+    'Библиотека недоступна в окне игры. Закройте окно, чтобы вернуться в хаб.': 'The library is unavailable in a game window. Close it to return to the hub.',
+    'Закрытие этого окна остановит его задачи и завершит только текущую игровую сессию. Главное меню останется открытым. Продолжить?': 'Closing this window stops its tasks and ends only this game session. The main menu will stay open. Continue?',
+    'Закрытие главного меню завершит все задачи и закроет открытые окна достижений. Продолжить?': 'Closing the main menu stops all tasks and closes every open achievements window. Continue?',
+    'Подтвердите предупреждение перед запуском массовой обработки.': 'Acknowledge the warning before starting bulk processing.',
+    'Выберите игры для массовой обработки.': 'Select games for bulk processing.',
+    'Сначала остановите активную обработку и вернитесь в главное меню.': 'Stop active processing and return to the main menu first.',
+    'Не удалось создать обязательную резервную копию. Сброс отменён.': 'Could not create the required backup. Reset was cancelled.',
+    'Не удалось создать JSON-бэкап; изменения не выполнялись.': 'Could not create a JSON backup; no changes were made.',
+    'Steam не подключил аккаунт или статистику игры.': 'Steam did not connect the account or game stats.',
+    'Не удалось получить схему достижений для этой игры.': 'Could not load this game’s achievement schema.',
+    'Steamworks отклонил запрос статистики.': 'Steamworks rejected the stats request.',
+    'Steamworks отклонил сброс статистики.': 'Steamworks rejected the stats reset.',
+    'Steamworks не принял сохранение изменений.': 'Steamworks did not accept the changes for saving.',
+    'Steamworks не принял сохранение сброшенной статистики.': 'Steamworks did not accept the reset stats for saving.',
+    'Очередь остановлена после завершения текущей игры.': 'Queue stopped after the current game finished.',
+    'Массовая обработка завершена. Итоговый отчёт готов.': 'Bulk processing completed. The final report is ready.',
+    'Не удалось сохранить отчёт JSON.': 'Could not save the JSON report.',
+    'Отчёт массовой обработки сохранён.': 'Bulk processing report saved.',
+    'Не удалось сохранить очередь на диск. Обработка не запущена.': 'Could not save the queue to disk. Processing was not started.',
+    'Не удалось сохранить состояние очереди. Она приостановлена.': 'Could not save the queue state. Processing has been paused.',
+    'Не удалось определить путь к исполняемому файлу SAM.': 'Could not locate the SAM executable.',
+    'Не удалось получить статистику Steam для этой игры.': 'Could not retrieve Steam stats for this game.',
+    'Все достижения уже открыты; изменения не требовались.': 'All achievements were already unlocked; no changes were needed.',
+    'Steamworks не принял сохранение изменений для части достижений.': 'Steamworks did not accept some achievement changes for saving.',
+    'Окно SAM создало некорректный отчёт о работе.': 'The SAM window produced an invalid worker report.',
+    'Не указан файл результата worker-процесса.': 'The worker result file was not specified.',
+    'Некорректный путь отчёта worker-процесса.': 'The worker report path is invalid.',
+    'Steam не прислал подтверждение получения статистики за отведённое время.': 'Steam did not confirm the stats request before the timeout.',
+    'Steamworks принял сброс к сохранению.': 'Steamworks accepted the reset for saving.',
+    'Остановлено пользователем до начала этой игры.': 'Stopped by the user before this game started.',
+    'Дождитесь завершения массовой обработки перед синхронизацией библиотеки.': 'Wait for bulk processing to finish before syncing the library.',
+    'Дождитесь завершения массовой обработки перед открытием игры.': 'Wait for bulk processing to finish before opening a game.',
+    'Остановите массовую обработку перед запуском цепочки.': 'Stop bulk processing before starting a plan chain.',
+    'Сначала продолжите или остановите сохранённую очередь.': 'Resume or stop the saved queue first.',
+    'Ошибка массовой очереди: ': 'Bulk queue error: ',
+    'Не удалось получить статистику Steamworks: ': 'Could not load Steamworks stats: ',
+    'Не удалось запросить статистику Steamworks: ': 'Could not request Steamworks stats: ',
+    'Не удалось запустить окно SAM для AppID ': 'Could not launch the SAM window for AppID ',
+    'Окно SAM завершилось без итогового отчёта. Код процесса: ': 'The SAM window exited without a final report. Process code: ',
+    'Не удалось обработать ': 'Could not process ',
+    "Для открытия окна достижений запустите клиент Steam.": "Start the Steam client to open achievements.",
+    "Для работы окон достижений запустите клиент Steam.": "Start the Steam client to use achievement windows.",
+    "Для синхронизации библиотеки запустите клиент Steam.": "Start the Steam client before syncing the library.",
+    "Откройте клиент Steam перед запуском окна достижений.": "Open the Steam client before opening achievements.",
+    "Для массовой обработки необходимо запустить клиент Steam.": "Start the Steam client before bulk processing.",
+    "Для запуска цепочки необходимо запустить клиент Steam.": "Start the Steam client before starting the chain.",
+    "Цепочка завершена для переключения на фарм ASF.": "Chain ended to switch to ASF farming.",
+    "Операция SAM завершена для переключения на ASF.": "SAM operation ended to switch to ASF.",
+    "Не удалось освободить Steam после операции SAM.": "Steam could not be released after the SAM operation.",
+    "Операция Steam прервана. Проверьте соединение и состояние ASF.": "Steam operation interrupted. Check the connection and ASF status.",
+    "Не удалось прочитать настройки ASF.": "Could not read ASF settings.",
+    "Подготовка к фарму": "Preparing to farm",
+    "ASF запущен из SAM": "ASF started by SAM",
+    "ASF уже запущен": "ASF is already running",
+    "ASF не запущен": "ASF is not running",
+    "Состояние процесса ASF неизвестно": "ASF process status is unknown",
+    "Команда принята. Запускаем ASF.": "Command accepted. Starting ASF.",
+    "ASF запущен. IPC доступен.": "ASF is running. IPC is available.",
+    "ASF запущен. IPC доступен. Можно запускать бота.": "ASF is running. IPC is available. You can start the bot.",
+    "Связь с IPC потеряна.": "IPC connection lost.",
+    "ASF запускается: IPC открыл порт.": "ASF is starting: the IPC port is open.",
+    "ASF запускается: загрузка плагинов.": "ASF is starting: loading plugins.",
+    "ASF запускается: инициализация базы и сервисов.": "ASF is starting: initializing the database and services.",
+    "ASF запускается: инициализация процесса.": "ASF is starting: initializing the process.",
+    "ASF ещё инициализируется. Бот не создан; введённые данные формы остаются на экране. Дождитесь готовности IPC.": "ASF is still initializing. The bot was not created; the form entries remain on screen. Wait for IPC to become ready.",
+    "ASF ещё выполняет инициализацию. Команда не отправлена; дождитесь готовности IPC.": "ASF is still initializing. The command was not sent; wait for IPC to become ready.",
+    "IPC ASF недоступен. Команда не отправлена. Проверьте состояние процесса и локальные настройки IPC.": "ASF IPC is unavailable. The command was not sent. Check the process and local IPC settings.",
+    "IPC ASF пока недоступен. Сначала запустите ASF и дождитесь IPC; введённые данные формы остаются на экране.": "ASF IPC is unavailable. Start ASF and wait for IPC; the form entries remain on screen.",
+    "SAM не управляет запущенным процессом ASF; сторонний процесс не остановлен.": "SAM does not own this ASF process; the external process was not stopped.",
+    "ASF уже завершил работу.": "ASF has already exited.",
+    "Уже запущен ASF из другого каталога.": "ASF is already running from a different folder.",
+    "Включите интеграцию ASF в настройках.": "Enable ASF integration in settings.",
+    "Дождитесь готовности IPC и регистрации бота.": "Wait for IPC to become ready and the bot to be registered.",
+    "ASF уже готовит фарм. Повторный запуск не требуется.": "ASF is already preparing to farm.",
+    "Сначала передайте запрошенный ввод Steam Guard.": "Submit the requested Steam Guard input first.",
+    "ASF ожидает ввод Steam Guard.": "ASF is waiting for Steam Guard input.",
+    "Требуется код Steam Guard из письма.": "Enter the Steam Guard code from your email.",
+    "Требуется мобильный код Steam Guard.": "Enter the mobile Steam Guard code.",
+    "Требуется одобрить вход в приложении Steam.": "Approve the sign-in in the Steam app.",
+    "Проверено: ": "Checked: ",
+    "Команда подтверждена.": "Command confirmed.",
+    "Команда не подтверждена: ": "Command unconfirmed: ",
+    "Вход бота в Steam не подтверждён.": "The bot’s Steam sign-in is unconfirmed.",
+    "Фарм карточек идёт.": "Card farming is active.",
+    "Бот подключён. Steam ещё считает аккаунт занятым. ASF ждёт его освобождения.": "The bot is connected. ASF is waiting for Steam to release the account.",
+    "Бот подключён. Фарм приостановлен.": "The bot is connected. Farming is paused.",
+    "Бот подключён. ASF проверяет доступность фарма или ожидает карточки.": "The bot is connected. ASF is checking farming readiness or waiting for cards.",
+    "Бот подключён. Состояние фарма пока неизвестно.": "The bot is connected. Farming status is unknown.",
+    "ASF сообщил об ошибке входа: ": "ASF reported a sign-in error: ",
+    "Бот уже подключается к Steam. Повторный запуск пропущен.": "The bot is already connecting to Steam.",
+    "ASF не вернул актуальное состояние бота. Команда фарма не отправлена.": "ASF supplied no fresh bot status. The farming command was not sent.",
+    "Steam ID подключённого бота не совпадает с привязкой SAM.": "The connected bot’s Steam ID differs from the saved SAM binding.",
+    "Аккаунт занят другой операцией SAM или ASF. Обновите статус перед повтором.": "Another SAM or ASF operation is using this account. Refresh the status before trying again.",
+    "Повторный запуск пропущен. Бот уже запущен или его остановка не подтверждена.": "Start skipped. The bot is already running or its stop is unconfirmed.",
+    "SAM не подтвердил освобождение Steam. Команда фарма не отправлена.": "SAM could not confirm that Steam was released. The farming command was not sent.",
+    "Нужно подтвердить закрытие окон с игровой сессией SAM.": "Confirm that SAM may close the windows holding a game session.",
+    "Steam всё ещё отслеживает окно SAM. Закрытие окна не подтверждено, запуск ASF не отправлен.": "Steam still tracks a SAM window. Window closure is unconfirmed and ASF start was not sent.",
+    "Сначала включите ASF IPC и сохраните настройки.": "Enable ASF IPC and save settings first.",
+    "Поддерживается один привязанный Steam-аккаунт. Сначала удалите старую привязку.": "One Steam account can be bound. Remove the old binding first.",
+    "Не найден ASF рядом с SAM. Проверьте комплект ASF.": "Bundled ASF could not be found. Check the ASF installation.",
+    "Файл конфигурации с таким именем уже существует; он не изменён.": "A configuration with that name already exists and was preserved.",
+    "Это имя бота уже привязано к другому Steam-аккаунту.": "This bot name is already bound to another Steam account.",
+    "Не удалось дождаться IPC ASF. Проверьте адрес, пароль и журнал ASF.": "ASF IPC did not become ready. Check the address, password and ASF log.",
+    "Запрос Steam Guard изменился. Обновите статус.": "The Steam Guard request changed. Refresh the status.",
+    "ASF не подтвердил код. Проверьте код и повторите попытку.": "ASF did not confirm the code. Check it before retrying.",
+    "Ответ передан ASF. Ожидаем результат входа.": "Response sent to ASF. Waiting for the sign-in result.",
+    "ASF принял код Steam Guard. Если бот остановлен, нажмите «Продолжить вход».": "ASF accepted the Steam Guard code. If the bot has stopped, select Continue sign-in.",
+    "Сохраните эти настройки перед проверкой и созданием бота.": "Save these settings before checking or creating the bot.",
+    "Сохраните изменения перед проверкой и запуском.": "Save changes before checking or starting ASF.",
+    "Сохраните путь к ASF перед запуском.": "Save the ASF path before starting it.",
+    "Запускаем бота. Если Steam запросит подтверждение входа, одобрите его в приложении Steam.": "Starting the bot. If Steam asks you to approve sign-in, confirm it in the Steam app.",
+    "Выполняется…": "Working…",
+    "Результат неизвестен. Проверьте статус ASF перед повтором команды.": "Result unknown. Check ASF status before repeating the command.",
+    "ASF подтвердил штатное завершение.": "ASF confirmed graceful shutdown.",
+    "ASF не подтвердил штатное завершение.": "ASF did not confirm graceful shutdown.",
+    "ASF подтвердил команду; завершение процесса ещё не подтверждено.": "ASF accepted the command. Process exit is still unconfirmed.",
+    "Уже работает ASF из другого каталога. Завершите его перед входом из этой сборки.": "ASF is running from a different folder. Close it before signing in from this build.",
+    "Разрешён только один ASF-бот, привязанный к аккаунту SAM. Проверьте единственную привязку.": "Verify the single ASF bot binding for this SAM account.",
+    "Предыдущий вход не подтверждён. Проверьте статус или остановите бота перед новой попыткой.": "The previous sign-in is unconfirmed. Check the status or stop the bot before retrying.",
+    "Предыдущее переключение Steam не завершено. Проверьте состояние бота и выполните восстановление в настройках ASF.": "The previous Steam switch is incomplete. Check the bot status and use recovery in ASF settings.",
+    "Steam ограничил частоту входа. Время снятия ограничения неизвестно. Бот остановлен.": "Steam rate-limited sign-ins. The end time is unknown. The bot has stopped.",
+    "Steam ограничил частоту входа. Время снятия ограничения неизвестно. Остановку бота через IPC подтвердить не удалось.": "Steam rate-limited sign-ins. The end time and bot stop are unconfirmed.",
+    "Во время запуска ASF записал ошибку входа Steam: ": "ASF logged a Steam sign-in error during startup: ",
+    "Подключение бота не подтверждено. Если вы одобрили вход в Steam, проверьте статус ASF перед повторным запуском.": "The bot connection is unconfirmed. If you approved Steam sign-in, check ASF status before retrying.",
+    "Укажите логин и пароль Steam в форме создания бота.": "Enter the Steam login and password in the bot setup form.",
+    "ASF не смог зашифровать пароль. Конфигурация бота не создана.": "ASF could not encrypt the password. Bot setup was cancelled.",
+    "ASF вернул пустой зашифрованный пароль. Конфигурация не создана.": "ASF returned an empty encrypted password. Bot setup was cancelled.",
+    "Конфигурация сохранена. Перезапустите процесс ASF вручную, чтобы он загрузил бота, затем нажмите «Запустить бота».": "Configuration saved. Restart ASF to load the bot, then select Start bot.",
+    "Неподдерживаемый тип ввода Steam Guard.": "Unsupported Steam Guard input type.",
+    "Проверьте значение для Steam Guard.": "Check the Steam Guard input.",
+    "Подтвердите работу ASF из текущей сборки перед передачей ввода.": "Confirm that ASF from this build is running before submitting input.",
+    "ASF отслеживается.": "ASF monitoring is active.",
+    "ASF уже отслеживается.": "ASF monitoring is already active.",
+    "ASF уже запущен из SAM.": "ASF was already started by SAM.",
+    "ASF уже запущен. Второй процесс не создан.": "ASF is already running. A second process was skipped.",
+    "ASF запускается в фоне. Дождитесь готовности IPC и нажмите «Проверить подключение».": "ASF is starting in the background. Wait for IPC readiness or check the connection.",
+    "Неверный локальный адрес IPC; ASF не остановлен.": "Invalid local IPC address. ASF is still running.",
+    "Пароль IPC недоступен; ASF не остановлен.": "IPC password is unavailable. ASF is still running.",
+    "Steam запущен, подключение недоступно": "Steam is running. The connection is unavailable.",
+    "Операция остановлена пользователем.": "Operation stopped by user.",
+    "Остановлено для переключения на фарм ASF.": "Stopped to switch to ASF farming.",
+    "Пропущено при переключении с SAM на фарм ASF.": "Skipped to switch from SAM to ASF farming.",
+    "Завершено после текущей операции для переключения на фарм ASF.": "Stopped after the current operation to switch to ASF farming."
+  };
+
+  function localizeBackendText(value) {
+    const text = String(value == null ? '' : value);
+    if (currentDict() !== I18N.english || !text) return text;
+    if (Object.prototype.hasOwnProperty.call(EN_BACKEND_TEXT, text)) return EN_BACKEND_TEXT[text];
+    for (const [prefix, translated] of Object.entries(EN_BACKEND_TEXT))
+      if (prefix.endsWith(': ') && text.startsWith(prefix)) return translated + text.slice(prefix.length);
+
+    let match = text.match(/^IPC: (.+) · Нет привязки бота$/);
+    if (match) return 'IPC: ' + match[1] + ' · No bot binding';
+    match = text.match(/^IPC ответил HTTP (\d+)\.$/);
+    if (match) return 'IPC returned HTTP ' + match[1] + '.';
+    match = text.match(/^ASF завершён \(PID (\d+), код (-?\d+)\)\. (SAM отправил|SAM не отправлял) запрос завершения\.(?: Ошибка входа в этом процессе: (.+)\.)?$/);
+    if (match) return 'ASF exited (PID ' + match[1] + ', exit code ' + match[2] + '). ' +
+      (match[3] === 'SAM отправил' ? 'SAM requested shutdown.' : 'SAM did not request shutdown.') +
+      (match[4] ? ' Sign-in error in this process: ' + match[4] + '.' : '');
+    match = text.match(/^ASF завершён \(PID (\d+), код (-?\d+)\)\. SAM отменил запуск до готовности IPC\.(?: Ошибка входа в этом процессе: (.+)\.)?$/);
+    if (match) return 'ASF exited (PID ' + match[1] + ', exit code ' + match[2] + '). SAM cancelled startup before IPC was ready.' +
+      (match[3] ? ' Sign-in error in this process: ' + match[3] + '.' : '');
+    match = text.match(/^ASF завершён \(PID (\d+), код (-?\d+)\)\. SAM принудительно завершил свой процесс ASF после неподтверждённого штатного выхода\.(?: Ошибка входа в этом процессе: (.+)\.)?$/);
+    if (match) return 'ASF exited (PID ' + match[1] + ', exit code ' + match[2] + '). SAM force-stopped its own ASF process after graceful shutdown was not confirmed.' +
+      (match[3] ? ' Sign-in error in this process: ' + match[3] + '.' : '');
+    const asfPatterns = [
+      [/^ASF отклонил завершение \(HTTP (\d+)\)\.$/, 'ASF rejected shutdown (HTTP $1).'],
+      [/^Запуск ASF отменён\. IPC ещё не был готов; процесс, запущенный SAM, завершён принудительно\. Во время первичной записи базы данных возможно повреждение файла; проверьте ASF при следующем запуске\.$/, 'ASF startup was cancelled. IPC was not ready, so SAM force-stopped only its own ASF process. A database write may have been interrupted; check ASF on its next start.'],
+      [/^ASF не подтвердил штатный выход; принадлежащий SAM процесс завершён принудительно\. Если ASF записывал данные, проверьте его при следующем запуске\.$/, 'ASF did not confirm a graceful exit; SAM force-stopped only its own process. If ASF was writing data, check it on its next start.'],
+      [/^ASF отклонил код подтверждения \(HTTP (\d+)\)\.$/, 'ASF rejected the confirmation code (HTTP $1).'],
+      [/^Запуск ASF не подтверждён \((.+)\)\.$/, 'ASF startup is unconfirmed ($1).'],
+      [/^Не удалось завершить настройку бота \((.+)\)\. Проверьте состояние ASF перед повтором\.$/, 'Bot setup could not finish ($1). Check ASF before retrying.'],
+      [/^Настройки сохранены\. (.+)$/, null]
+    ];
+    for (const [pattern, translation] of asfPatterns) {
+      if (pattern.test(text)) return translation ? text.replace(pattern, translation) : 'Settings saved. ' + localizeBackendText(text.match(pattern)[1]);
+    }
+    match = text.match(/^Выбрано: (\d+) достижений$/);
+    if (match) return `Selected: ${match[1]} achievements`;
+    match = text.match(/^Выбрано: (\d+) • Мгновенно$/);
+    if (match) return `Selected: ${match[1]} · Immediately`;
+    match = text.match(/^Выбрано: (\d+) • (.+)$/);
+    if (match) return `Selected: ${match[1]} · ${match[2].replace(/сек/g, 'sec').replace(/мин/g, 'min').replace(/ч/g, 'h').replace(/финиш/g, 'ends')}`;
+    match = text.match(/^В очереди • (Сегодня|Завтра) в (.+)$/);
+    if (match) return `Queued · ${match[1] === 'Сегодня' ? 'Today' : 'Tomorrow'} at ${match[2]}`;
+    match = text.match(/^В работе: (.+) — через (.+)$/);
+    if (match) return `In progress: ${match[1]} — in ${match[2]}`;
+    match = text.match(/^В очереди: (\d+)$/);
+    if (match) return `Queued: ${match[1]}`;
+    match = text.match(/^Пресет применён \((\d+)\)\.$/);
+    if (match) return `Preset applied to ${match[1]} selected achievements.`;
+    match = text.match(/^Открыто окно игры \(AppID (\d+)\)\.$/);
+    if (match) return `Opened game window (AppID ${match[1]}).`;
+    match = text.match(/^Очередь выполнена \((\d+)\)\.$/);
+    if (match) return `Queue completed (${match[1]} achievements).`;
+    match = text.match(/^Синхронизировано игр: (\d+)$/);
+    if (match) return `Games synced: ${match[1]}`;
+    match = text.match(/^Цепочка завершена\. Ошибок: (\d+)\. Можно повторить неудачную задачу\.$/);
+    if (match) return `Chain complete. Failed tasks: ${match[1]}. You can retry failed tasks.`;
+    match = text.match(/^Расписание (сохранено|загружено|удалено): (.+)$/);
+    if (match) return `Schedule ${({ сохранено: 'saved', загружено: 'loaded', удалено: 'deleted' })[match[1]]}: ${match[2]}`;
+    match = text.match(/^Задач добавлено в цепочку: (\d+)$/);
+    if (match) return `Added ${match[1]} plans to the chain.`;
+    match = text.match(/^Загружено достижений: (\d+)$/);
+    if (match) return `Achievements loaded: ${match[1]}`;
+    match = text.match(/^Закрыто достижений: (\d+) из (\d+)$/);
+    if (match) return `Achievements locked: ${match[1]} of ${match[2]}`;
+    match = text.match(/^Не удалось загрузить планов: (\d+)$/);
+    if (match) return `Could not load ${match[1]} plans.`;
+    match = text.match(/^Steam подключён • (.+)$/);
+    if (match) return `Steam connected · ${match[1]}`;
+    match = text.match(/^Подключение к игре \(AppID (\d+)\)\.\.\.$/);
+    if (match) return `Connecting to game (AppID ${match[1]})...`;
+    match = text.match(/^Проверка игр Steam: (.+)\.\.\.$/);
+    if (match) return `Checking Steam games: ${match[1]}...`;
+    match = text.match(/^Библиотека обновлена \((\d+) игр\)$/);
+    if (match) return `Library updated (${match[1]} games)`;
+    match = text.match(/^Успешно обработано достижений: (\d+)\. Steamworks принял изменения к сохранению\.$/);
+    if (match) return `Achievements processed: ${match[1]}. Steamworks accepted the changes for saving.`;
+    match = text.match(/^Steamworks отклонил изменение (\d+) достижений; сохранённое состояние может быть частичным\.$/);
+    if (match) return `Steamworks rejected ${match[1]} achievement changes; saved progress may be partial.`;
+    match = text.match(/^Не удалось запустить окно SAM для AppID (\d+)\.$/);
+    if (match) return `Could not launch the SAM window for AppID ${match[1]}.`;
+    match = text.match(/^Не удалось обработать (\d+) достижений\.$/);
+    if (match) return `Could not process ${match[1]} achievements.`;
+    return text;
+  }
+
+  function send(command, extra = {}) {
+    if (window.chrome && window.chrome.webview) {
+      window.chrome.webview.postMessage(Object.assign({ command }, extra));
+    }
+  }
+
+  function toast(kind, text) {
+    const stack = $('toast-stack');
+    if (!stack) return;
+    const el = document.createElement('div');
+    el.className = `toast ${kind || 'info'}`;
+    el.dataset.message = text;
+    el.textContent = localizeBackendText(text);
+    stack.appendChild(el);
+    setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 220); }, 3600);
+  }
+
+  let modalResolve = null;
+  let modalText = null;
+  function renderModalText() {
+    if (!modalText) return;
+    const dict = currentDict();
+    const [title, body, confirm] = modalText(dict);
+    $('modal-title').textContent = title;
+    $('modal-text').textContent = body;
+    $('modal-ok').textContent = confirm || dict.modalOk;
+  }
+  function confirmModal(translate, requireAcknowledgement = false, showBulkNotificationGuide = false) {
+    return new Promise(resolve => {
+      modalResolve = resolve;
+      modalText = translate;
+      renderModalText();
+      $('modal-ack-wrap').hidden = !requireAcknowledgement;
+      $('bulk-notification-guide').hidden = !showBulkNotificationGuide;
+      $('bulk-notification-guide').querySelector('details').open = false;
+      $('modal-ack').checked = false;
+      $('modal-ok').disabled = Boolean(requireAcknowledgement);
+      $('confirm-modal').hidden = false;
+    });
+  }
+  function closeModal(ok) {
+    modalText = null;
+    $('confirm-modal').hidden = true;
+    $('modal-ack-wrap').hidden = true;
+    $('bulk-notification-guide').hidden = true;
+    $('bulk-notification-guide').querySelector('details').open = false;
+    $('modal-ack').checked = false;
+    $('modal-ok').disabled = false;
+    if (modalResolve) { const fn = modalResolve; modalResolve = null; fn(ok); }
+  }
+
+  function setPage(p) {
+    if (!document.getElementById(`view-${p}`)) return;
+    if (p === 'library' && state.shell.isGameMode) return;
+    if (p === 'asf' && state.shell.isGameMode) return;
+    state.page = p;
+    document.querySelectorAll('.nav-btn[data-page]').forEach(b => b.classList.toggle('active', b.dataset.page === p));
+    document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === `view-${p}`));
+    $('main-scroll').scrollTop = 0;
+    if (p === 'asf') requestAsf('asfLoad');
+  }
+
+  function applyI18n(lang) {
+    const dict = I18N[lang] || I18N.russian;
+    document.documentElement.lang = lang === 'english' ? 'en' : 'ru';
+    document.querySelectorAll('[data-i18n]').forEach(el => {
+      const k = el.getAttribute('data-i18n');
+      if (dict[k]) el.textContent = dict[k];
+    });
+    document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+      const k = el.getAttribute('data-i18n-placeholder');
+      if (dict[k]) el.placeholder = dict[k];
+    });
+    document.querySelectorAll('[data-i18n-label]').forEach(el => {
+      const k = el.getAttribute('data-i18n-label');
+      if (dict[k]) el.setAttribute('aria-label', dict[k]);
+    });
+    document.querySelectorAll('[data-i18n-title]').forEach(el => {
+      const k = el.getAttribute('data-i18n-title');
+      if (dict[k]) el.title = dict[k];
+    });
+  }
+
+  let displayedLanguage;
+  function applyThemeSettings(s) {
+    if (!s) return false;
+    const root = document.documentElement;
+    const lang = s.language === 'english' ? 'english' : 'russian';
+    const theme = s.bgTheme || 'midnight';
+    root.dataset.theme = theme;
+    root.dataset.density = 'normal';
+    root.style.setProperty('--r-card', '14px');
+    root.style.setProperty('--r-ctrl', '10px');
+    root.style.setProperty('--font', s.fontFamily || 'Segoe UI, system-ui, -apple-system, sans-serif');
+
+    document.querySelectorAll('.theme-swatch').forEach(b => b.classList.toggle('active', b.dataset.theme === theme));
+    if ($('set-lang')) $('set-lang').value = lang;
+    if (displayedLanguage === lang) return false;
+    displayedLanguage = lang;
+    applyI18n(lang);
+    return true;
+  }
+
+  function renderNavigationMode() {
+    const isGame = Boolean(state.shell.isGameMode);
+    $('nav-btn-asf').hidden = isGame;
+    $('nav-btn-achievements').hidden = !isGame;
+    $('nav-btn-library').hidden = isGame;
+    $('nav-btn-chains').hidden = false;
+    $('nav-btn-settings').hidden = false;
+    $('nav-btn-faq').hidden = false;
+  }
+
+  function renderShell() {
+    const sh = state.shell;
+    renderNavigationMode();
+    const languageChanged = applyThemeSettings(sh.settings);
+
+    updateGameAccess();
+    const steamCard = $('steam-card');
+    const isOnline = Boolean(sh.steamConnected);
+    const isScanning = !isOnline && Boolean(sh.steamScanning);
+    steamCard.classList.toggle('online', isOnline);
+    steamCard.classList.toggle('scanning', isScanning);
+    $('steam-name').textContent = isOnline ? String(sh.persona || 'Steam').replace(/^Steam Community\s*::\s*/i, '') : 'Steam';
+    const steamKpiIcon = $('lib-kpi-steam-icon');
+    steamKpiIcon.classList.toggle('green', isOnline);
+    steamKpiIcon.classList.toggle('amber', !isOnline);
+    steamKpiIcon.innerHTML = isOnline
+      ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg>'
+      : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+
+    const avatar = $('steam-avatar');
+    if (isOnline && sh.personaAvatar) {
+      avatar.src = sh.personaAvatar;
+      avatar.hidden = false;
+    } else {
+      avatar.removeAttribute('src');
+      avatar.hidden = true;
+    }
+
+    $('lib-kpi-total').textContent = sh.totalGames || 0;
+    $('lib-kpi-installed').textContent = sh.installedGames || 0;
+    $('lib-kpi-owned').textContent = sh.ownedGames || 0;
+    const kpiSteam = $('lib-kpi-steam');
+    if (isOnline) {
+      kpiSteam.textContent = currentDict().steamOnline;
+      kpiSteam.style.color = '#4ade80';
+    } else if (isScanning) {
+      kpiSteam.textContent = currentDict().steamSearching;
+      kpiSteam.style.color = '#fbbf24';
+    } else {
+      kpiSteam.textContent = currentDict().steamOffline;
+      kpiSteam.style.color = '#fbbf24';
+    }
+
+    const libBadge = $('nav-lib-badge');
+    libBadge.textContent = sh.totalGames || 0;
+    libBadge.hidden = sh.isGameMode || !(sh.totalGames > 0);
+
+    const achBadge = $('nav-ach-badge');
+    achBadge.textContent = sh.totalAch || 0;
+    achBadge.hidden = !sh.isGameMode || !(sh.totalAch > 0);
+
+    if (sh.status) $('footer-status').textContent = localizeBackendText(sh.status);
+    if (sh.version) $('about-ver').textContent = sh.version;
+    if (sh.appLocalDir) $('about-dir').textContent = sh.appLocalDir;
+
+    $('ach-hub-state').hidden = Boolean(sh.isGameMode);
+    $('ach-game-state').hidden = !sh.isGameMode;
+
+    if (sh.isGameMode && !state.autoSwitchedToGame) {
+      state.autoSwitchedToGame = true;
+      setPage('achievements');
+    }
+
+    renderChain();
+    const chBadge = $('ach-chain-badge');
+    if (sh.chainIndex >= 0 && sh.chainTotal > 0) {
+      chBadge.textContent = `${currentDict().chainBadge} ${sh.chainIndex + 1}/${sh.chainTotal}`;
+      chBadge.hidden = false;
+    } else chBadge.hidden = true;
+    if (languageChanged) refreshLocalizedContent();
+  }
+
+  function refreshLocalizedContent() {
+    const scroll = $('main-scroll');
+    const scrollTop = scroll.scrollTop;
+    renderLibrary();
+    renderBulkQueue();
+    if (state.shell.isGameMode) renderAchievements();
+    $('plan-summary').textContent = localizeBackendText(state.planSummary || 'Выбрано: 0 достижений');
+    $('btn-run-sched-label').textContent = $('btn-run-sched').classList.contains('running')
+      ? currentDict().btnStopSched : currentDict().btnRunSched;
+    renderSteamActivity();
+    renderAsfAccount();
+    renderAsfLiveStatus();
+    renderAsfStatus();
+    updateAsfButtons();
+    renderModalText();
+    document.querySelectorAll('.toast[data-message]').forEach(el => { el.textContent = localizeBackendText(el.dataset.message); });
+    scroll.scrollTop = scrollTop;
+  }
+
+  function timestampValue(value) {
+    if (value == null) return null;
+    const text = String(value);
+    const time = text.startsWith('/Date(') && text.endsWith(')/')
+      ? Number(text.slice(6, -2)) : Date.parse(text);
+    return Number.isFinite(time) ? time : null;
+  }
+
+  function updateGameAccess() {
+    const sh = state.shell;
+    const dict = currentDict();
+    const reason = !sh.isGameMode ? '' : sh.gameAccountInvalid ? dict.gameAccountChanged
+      : sh.gameAccess === false ? dict.gameNoAccess : sh.noGameAchievements ? dict.gameNoAchievements : '';
+    const note = $('game-access-note');
+    note.textContent = reason;
+    note.hidden = !reason;
+    for (const id of ['btn-run-sched', 'btn-lock-selected', 'btn-reset-all', 'btn-refresh-game-stats'])
+      $(id).disabled = Boolean(reason) && !(id === 'btn-run-sched' && $(id).classList.contains('running'));
+  }
+
+  function filteredLibrary() {
+    const q = state.libSearch.trim().toLowerCase();
+    const list = state.library.filter(g => {
+      if (state.libFilter === 'installed' && !g.isInstalled) return false;
+      if (q && !(String(g.name || '').toLowerCase().includes(q) || String(g.appId).includes(q))) return false;
+      return true;
+    });
+    const alphabetical = (a, b) => String(a.name || '').localeCompare(String(b.name || '')) || a.appId - b.appId;
+    list.sort((a, b) => Number(b.isInstalled) - Number(a.isInstalled) || alphabetical(a, b));
+    return list;
+  }
+
+  function renderGameCard(g) {
+    const cls = g.isInstalled ? 'installed' : (g.isOwned ? 'owned' : 'cached');
+    const dict = currentDict();
+    const lbl = g.isInstalled ? dict.gameInstalled + ' · ' + (g.isOwned ? dict.gameOwned : dict.gameNoAccess) : (g.isOwned ? dict.gameOwned : dict.gameCached);
+    const gameStats = [];
+    if (g.playtimeMinutes != null) gameStats.push(`${(Number(g.playtimeMinutes) / 60).toFixed(1)} ${dict.gameHours}`);
+    const lastPlayed = timestampValue(g.lastPlayed);
+    if (lastPlayed !== null) gameStats.push(new Date(lastPlayed).toLocaleDateString());
+    const gameStatsHtml = gameStats.length ? `<small class="game-stats-line">${gameStats.map(esc).join(' · ')}</small>` : '';
+    return `<div class="game-card-shell">` +
+      `<label class="game-select"><input type="checkbox" data-game-check="${g.appId}" ${g.isBulkSelected ? 'checked' : ''} ${g.isOwned ? '' : 'disabled'}><span>${esc(dict.bulkSelectGame)}</span></label>` +
+      `<button class="game-card" type="button" data-open-app="${g.appId}">` +
+      `<div class="game-cover-wrap"><img loading="lazy" src="${coverUrl(g.appId)}" alt="" onerror="this.style.display='none';this.nextElementSibling.style.display='grid'">` +
+      `<div class="game-cover-fallback" style="display:none">${esc(g.appId)}</div>` +
+      `<span class="game-pill ${cls}">${lbl}</span></div>` +
+      `<div class="game-meta"><strong>${esc(g.name)}</strong><small>AppID: ${g.appId}</small>${gameStatsHtml}</div></button></div>`;
+  }
+
+  function renderLibrary() {
+    const list = filteredLibrary();
+    const slice = list.slice(0, state.libShown);
+    $('lib-grid').innerHTML = slice.map(renderGameCard).join('');
+    const selectedCount = state.library.filter(g => g.isBulkSelected).length;
+    $('bulk-selection-count').textContent = currentDict().bulkSelectionCount.replace('{count}', selectedCount);
+    $('lib-empty').hidden = list.length > 0;
+    const moreWrap = $('lib-more-wrap');
+    moreWrap.hidden = list.length <= state.libShown;
+    if (!moreWrap.hidden) $('btn-lib-more').textContent = `${currentDict().btnShowMore} (${list.length - state.libShown})`;
+  }
+
+  function renderBulkQueue(data) {
+    if (data) state.bulk = data;
+    const q = state.bulk || { status: 'idle', results: [] };
+    $('bulk-progress').hidden = !(q.total > 0);
+    if (!(q.total > 0)) return;
+    const dict = currentDict();
+    const statusKey = ({ idle: 'bulkStatusIdle', running: 'bulkStatusRunning', pausing: 'bulkStatusPausing', paused: 'bulkStatusPaused', stopped: 'bulkStatusStopped', completed: 'bulkStatusCompleted' })[q.status] || 'bulkStatusIdle';
+    $('bulk-operation').textContent = q.operation === 'reset' ? dict.bulkOperationReset : dict.bulkOperationUnlock;
+    const workerKey = q.workerStatus ? `bulkWorker${q.workerStatus.charAt(0).toUpperCase()}${q.workerStatus.slice(1)}` : '';
+    const finished = Math.max(0, q.total - (q.remaining || 0));
+    const progress = q.currentIndex >= 0 ? Math.min(q.total, q.currentIndex + 1) : finished;
+    $('bulk-status').textContent = dict[statusKey];
+    $('bulk-progress-count').textContent = `${progress} / ${q.total}`;
+    $('bulk-current-game').textContent = q.gameName || '—';
+    $('bulk-current-appid').textContent = q.appId ? `AppID ${q.appId}` : 'AppID —';
+    $('bulk-worker-status').textContent = dict[workerKey] || localizeBackendText(q.workerStatus || '—');
+    $('bulk-progress-bar').style.width = `${q.total ? (progress / q.total * 100).toFixed(1) : 0}%`;
+    $('bulk-count-done').textContent = q.succeeded || 0;
+    $('bulk-count-skipped').textContent = q.skipped || 0;
+    $('bulk-count-errors').textContent = q.errors || 0;
+    $('bulk-count-stats').textContent = q.statsUnavailable || 0;
+    $('bulk-count-save').textContent = q.saveFailed || 0;
+    $('bulk-count-remaining').textContent = q.remaining || 0;
+    $('btn-bulk-pause').disabled = q.status !== 'running';
+    $('btn-bulk-resume').disabled = q.status !== 'paused';
+    const problems = (q.results || []).filter(r => ['skipped', 'error', 'statsUnavailable', 'saveFailed'].includes(r.status));
+    $('bulk-results').innerHTML = problems.length
+      ? problems.map(r => `<div class="bulk-result-row"><strong>${esc(r.gameName || '—')} · AppID ${r.appId}</strong><span>${esc(dict[`bulkResult${r.status.charAt(0).toUpperCase()}${r.status.slice(1)}`] || r.status)}</span><small>${esc(localizeBackendText(r.reason || ''))}</small></div>`).join('')
+      : `<small class="muted">${esc(dict.bulkReportEmpty)}</small>`;
+  }
+
+  function statusBadgeHtml(kind, text) {
+    const map = { unlocked: 'green', queued: 'blue', countdown: 'amber', error: 'red', locked: 'slate' };
+    return `<span class="badge ${map[kind] || 'slate'}">${esc(localizeBackendText(text))}</span>`;
+  }
+
+  function renderAchievements(payload) {
+    const tbody = $('ach-tbody');
+    if (!tbody) return;
+    const focusedInput = document.activeElement;
+    const activeTimeInput = focusedInput && tbody.contains(focusedInput)
+      && (focusedInput.dataset.delay || focusedInput.dataset.exact) ? {
+        apiName: focusedInput.dataset.delay || focusedInput.dataset.exact,
+        kind: focusedInput.dataset.delay ? 'delay' : 'exact',
+        value: focusedInput.value,
+        committedValue: focusedInput.dataset.committedValue,
+        selectionStart: focusedInput.selectionStart,
+        selectionEnd: focusedInput.selectionEnd
+      } : null;
+    if (activeTimeInput)
+      state.timeInputDrafts.set(`${activeTimeInput.kind}:${activeTimeInput.apiName}`, activeTimeInput.value);
+
+    if (payload) {
+      acknowledgeTimeInputDrafts(payload.items || []);
+      state.achAppId = payload.appId || 0;
+      state.achievements = payload.items || [];
+      $('ach-appid-badge').textContent = `AppID ${state.achAppId}`;
+      $('ach-game-title').textContent = payload.gameName || `App ${state.achAppId}`;
+      $('ach-game-cover').src = coverUrl(state.achAppId);
+      $('ach-schema-warn').hidden = !payload.schemaMissing;
+      if (payload.schemaPath) $('ach-schema-path').textContent = payload.schemaPath;
+      state.planSummary = payload.summary;
+      $('plan-summary').textContent = localizeBackendText(payload.summary || 'Выбрано: 0 достижений');
+      updateAchCounters();
+    }
+
+    const q = state.achSearch.trim().toLowerCase();
+    const maskGlobal = true;
+    const dict = currentDict();
+
+    const visible = state.achievements.filter(x => {
+      if (state.achFilter === 'locked' && x.isUnlocked) return false;
+      if (state.achFilter === 'unlocked' && !x.isUnlocked) return false;
+      if (state.achFilter === 'hidden' && !x.isHidden) return false;
+      if (q) {
+        const masked = x.isHidden && !x.isUnlocked && maskGlobal && !x.isSpoilerRevealed;
+        const hay = masked ? dict.hiddenAchievement.toLowerCase() : `${x.name || ''} ${x.description || ''} ${x.apiName || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    $('ach-empty').hidden = visible.length > 0;
+    tbody.innerHTML = visible.map(x => {
+      const masked = x.isHidden && !x.isUnlocked && maskGlobal && !x.isSpoilerRevealed;
+      const hash = x.isUnlocked ? (x.iconUnlockedHash || x.iconLockedHash) : (x.iconLockedHash || x.iconUnlockedHash);
+      const imgUrl = !masked ? achIconUrl(state.achAppId, hash) : '';
+      const rarity = x.globalPercent != null ? `<span class="badge blue">${Number(x.globalPercent).toFixed(1)}%</span>` : '';
+      const hidBadge = x.isHidden ? `<span class="badge amber">${esc(dict.hiddenBadge)}</span>` : '';
+      const eyeBtn = (x.isHidden && !x.isUnlocked && maskGlobal)
+        ? `<button class="eye-btn" type="button" data-eye="${esc(x.apiName)}">${x.isSpoilerRevealed ? esc(dict.spoilerHide) : esc(dict.spoilerShow)}</button>` : '';
+      const safeId = esc(x.apiName);
+      const delayValue = state.timeInputDrafts.get(`delay:${x.apiName}`) ?? x.delayText ?? '00:15';
+      const exactValue = state.timeInputDrafts.get(`exact:${x.apiName}`) ?? x.exactTime ?? '';
+      const delayInvalid = !isValidDelay(delayValue);
+      const exactInvalid = !isValidExactTime(exactValue);
+
+      return `<tr class="${x.isUnlocked ? 'is-unlocked' : ''}" data-api="${safeId}">` +
+        `<td class="col-chk"><input type="checkbox" data-chk="${safeId}" ${x.isSelected ? 'checked' : ''}></td>` +
+        `<td class="col-idx" data-cell="q">${esc(x.queueOrder || '—')}</td>` +
+        `<td class="col-icon"><div class="ach-icon-box" data-cell="icon">${imgUrl ? `<img loading="lazy" src="${imgUrl}" alt="">` : (masked ? '<span>?</span>' : '')}</div></td>` +
+        `<td><div class="ach-title-line"><strong>${esc(masked ? dict.hiddenAchievementTitle : x.name)}</strong>${rarity}${hidBadge}${eyeBtn}</div>` +
+        `<div class="ach-desc">${esc(masked ? dict.spoilerHelp : (x.description || x.apiName))}</div></td>` +
+        `<td class="col-delay"><input class="tbl-input" type="text" inputmode="text" autocomplete="off" data-delay="${safeId}" aria-invalid="${delayInvalid}" value="${esc(delayValue)}" placeholder="${esc(dict.schedulerDelayPlaceholder)}" title="${esc(dict.schedulerDelayHelp)}" ${x.isUnlocked ? 'disabled' : ''}></td>` +
+        `<td class="col-exact"><input class="tbl-input" type="text" inputmode="text" autocomplete="off" data-exact="${safeId}" aria-invalid="${exactInvalid}" value="${esc(exactValue)}" placeholder="${esc(dict.schedulerExactPlaceholder)}" title="${esc(dict.schedulerExactHelp)}" ${x.isUnlocked ? 'disabled' : ''}></td>` +
+        `<td class="col-move"><div class="move-btns"><button class="icon-btn" type="button" data-move="${safeId}" data-dir="-1">↑</button><button class="icon-btn" type="button" data-move="${safeId}" data-dir="1">↓</button></div></td>` +
+        `<td class="col-status" data-cell="status">${statusBadgeHtml(x.statusKind, x.status)}</td></tr>`;
+    }).join('');
+
+    if (activeTimeInput) {
+      const replacement = Array.from(tbody.querySelectorAll('[data-delay], [data-exact]')).find(input =>
+        input.dataset[activeTimeInput.kind] === activeTimeInput.apiName);
+      if (replacement) {
+        replacement.value = activeTimeInput.value;
+        replacement.focus({ preventScroll: true });
+        if (activeTimeInput.committedValue != null)
+          replacement.dataset.committedValue = activeTimeInput.committedValue;
+        if (activeTimeInput.selectionStart != null)
+          replacement.setSelectionRange(activeTimeInput.selectionStart, activeTimeInput.selectionEnd);
+      }
+    }
+  }
+
+  function updateAchCounters() {
+    const total = state.achievements.length;
+    const unlocked = state.achievements.filter(x => x.isUnlocked).length;
+    const hidden = state.achievements.filter(x => x.isHidden).length;
+    $('ach-stat-total').textContent = total;
+    $('ach-stat-unlocked').textContent = unlocked;
+    $('ach-stat-locked').textContent = total - unlocked;
+    $('ach-stat-hidden').textContent = hidden;
+    $('ach-game-prog-bar').style.width = total > 0 ? `${(unlocked / total * 100).toFixed(1)}%` : '0%';
+  }
+
+  function applyTimelineDelta(data) {
+    if (data.summary != null) {
+      state.planSummary = data.summary;
+      $('plan-summary').textContent = localizeBackendText(data.summary);
+    }
+    const tbody = $('ach-tbody');
+    if (!tbody) return;
+    const map = new Map();
+    (data.rows || []).forEach(r => map.set(r.apiName, r));
+    state.achievements.forEach(a => {
+      const r = map.get(a.apiName);
+      if (!r) return;
+      Object.assign(a, r);
+      const tr = tbody.querySelector(`tr[data-api="${CSS.escape(a.apiName)}"]`);
+      if (!tr) return;
+      const chk = tr.querySelector('[data-chk]');
+      if (chk) chk.checked = Boolean(r.isSelected);
+      const q = tr.querySelector('[data-cell="q"]');
+      if (q) q.textContent = r.queueOrder || '—';
+      const st = tr.querySelector('[data-cell="status"]');
+      if (st) st.innerHTML = statusBadgeHtml(r.statusKind, r.status);
+      const delayKey = `delay:${a.apiName}`;
+      const delayDraft = state.timeInputDrafts.get(delayKey);
+      const delayDraftSeconds = delaySeconds(delayDraft);
+      const serverDelaySeconds = delaySeconds(r.delayText || '00:15');
+      if (state.timeInputDrafts.has(delayKey) && delayDraftSeconds !== null
+        && delayDraftSeconds === serverDelaySeconds)
+        state.timeInputDrafts.delete(delayKey);
+      const d = tr.querySelector('[data-delay]');
+      if (d && document.activeElement !== d && !state.timeInputDrafts.has(delayKey))
+        d.value = r.delayText || '00:15';
+
+      const exactKey = `exact:${a.apiName}`;
+      const exactDraft = state.timeInputDrafts.get(exactKey);
+      const exactDraftSeconds = exactTimeSeconds(exactDraft);
+      const serverExactSeconds = exactTimeSeconds(r.exactTime || '');
+      if (state.timeInputDrafts.has(exactKey) && exactDraftSeconds !== null
+        && exactDraftSeconds === serverExactSeconds)
+        state.timeInputDrafts.delete(exactKey);
+      const ex = tr.querySelector('[data-exact]');
+      if (ex && document.activeElement !== ex && !state.timeInputDrafts.has(exactKey))
+        ex.value = r.exactTime || '';
+    });
+  }
+
+  function applyRowStatus(data) {
+    const a = state.achievements.find(x => x.apiName === data.apiName);
+    if (!a) return;
+    const spoilerChanged = a.isSpoilerRevealed !== data.isSpoilerRevealed;
+    a.status = data.status; a.statusKind = data.statusKind;
+    a.isUnlocked = data.isUnlocked; a.isSelected = data.isSelected;
+    a.isSpoilerRevealed = data.isSpoilerRevealed;
+    updateAchCounters();
+    if (spoilerChanged) { renderAchievements(); return; }
+    const tr = $('ach-tbody').querySelector(`tr[data-api="${CSS.escape(data.apiName)}"]`);
+    if (!tr) return;
+    tr.classList.toggle('is-unlocked', Boolean(a.isUnlocked));
+    const st = tr.querySelector('[data-cell="status"]');
+    if (st) st.innerHTML = statusBadgeHtml(a.statusKind, a.status);
+    const chk = tr.querySelector('[data-chk]');
+    if (chk) chk.checked = Boolean(a.isSelected);
+  }
+
+  function renderChain() {
+    const ch = state.chain;
+    const dict = currentDict();
+    const list = ch.items || [];
+    const query = state.schedulerSearch.trim().toLowerCase();
+    const visibleItems = list.map((item, index) => ({ item, index })).filter(entry => {
+      const item = entry.item;
+      return !query || [item.fileName, item.name, item.gameName, item.appId].some(value => String(value || '').toLowerCase().includes(query));
+    });
+    $('nav-chain-badge').textContent = list.length;
+    $('nav-chain-badge').hidden = list.length === 0;
+    $('chain-empty').hidden = list.length > 0;
+    $('chain-prog-wrap').hidden = !ch.running;
+    const runBtn = $('btn-start-chain');
+    runBtn.classList.toggle('running', Boolean(ch.running));
+    $('btn-start-chain-label').textContent = ch.running ? dict.btnStopChain : dict.btnStartChain;
+
+    $('chain-list').innerHTML = visibleItems.map(entry => {
+      const it = entry.item;
+      const idx = entry.index;
+      const active = ch.running && idx === ch.activeIndex;
+      const status = esc(localizeBackendText(it.status || 'pending'));
+      const estimate = it.estimatedSeconds ? ` · ≈ ${Math.ceil(it.estimatedSeconds / 60)} ${currentDict().minuteShort}` : '';
+      return `<div class="chain-item ${active ? 'active' : ''}">` +
+        `<span class="badge ${active ? 'amber' : 'slate'}">${active ? esc(currentDict().statusRunning) : `#${idx + 1}`}</span>` +
+        `<div class="chain-item-info"><strong>${esc(it.fileName)}</strong><small>${esc(it.gameName || '')} · AppID: ${it.appId || '—'} · ${it.itemsCount} ${currentDict().taskCount}${estimate} · ${status}</small></div>` +
+        `<div class="move-btns"><button class="icon-btn" type="button" data-chain-move="${idx}" data-dir="-1">↑</button>` +
+        `<button class="icon-btn" type="button" data-chain-move="${idx}" data-dir="1">↓</button>` +
+        `<button class="icon-btn" type="button" data-chain-del="${idx}" title="${esc(currentDict().deleteTitle)}">✕</button></div></div>`;
+    }).join('');
+
+    const scheduleList = $('schedule-list');
+    if (scheduleList) {
+      scheduleList.innerHTML = (ch.schedules || []).filter(s => !query || [s.name, s.id, s.appIds].some(value => String(value || '').toLowerCase().includes(query))).map(s =>
+        `<div class="schedule-item"><div><strong>${esc(s.name)}</strong><small>${esc(localizeBackendText(s.mode))} · AppID: ${esc(s.appIds || '—')} · ${s.itemCount} ${currentDict().taskCount} · ≈ ${Math.ceil((s.estimatedSeconds || 0) / 60)} ${currentDict().minuteShort}</small></div>` +
+        `<div class="move-btns"><button class="icon-btn" type="button" data-load-schedule="${esc(s.id)}" title="${esc(currentDict().loadTitle)}">▶</button>` +
+        `<button class="icon-btn" type="button" data-delete-schedule="${esc(s.id)}" title="${esc(currentDict().deleteTitle)}">✕</button></div></div>`
+      ).join('') || `<small class="muted">${esc(currentDict().emptySchedules)}</small>`;
+    }
+
+    const history = $('schedule-history');
+    if (history) {
+      history.innerHTML = (ch.history || []).filter(h => !query || [h.taskName, h.scheduleName, h.details].some(value => String(value || '').toLowerCase().includes(query))).map(h => {
+        const cls = h.status === 'error' ? 'red' : h.status === 'skipped' ? 'amber' : 'green';
+        return `<div class="history-item"><span class="badge ${cls}">${esc(localizeBackendText(h.status))}</span><div><strong>${esc(h.taskName)}</strong><small>${esc(h.scheduleName)} · ${esc(h.finishedAt)}</small></div></div>`;
+      }).join('') || `<small class="muted">${esc(currentDict().emptyHistory)}</small>`;
+    }
+
+    $('chain-next-task').textContent = ch.nextTask ? `${dict.schedulerNext}: ${ch.nextTask}` : `${dict.schedulerNext}: —`;
+    const rem = ch.remainingSeconds || 0;
+    $('chain-estimate').textContent = rem > 0 ? `${dict.schedulerRemaining}: ≈ ${Math.ceil(rem / 60)} ${dict.minuteShort}` : `${dict.schedulerRemaining}: —`;
+    $('btn-pause-chain').textContent = ch.paused ? dict.schedulerResume : dict.schedulerPause;
+
+    const simpleScheduler = $('simple-scheduler');
+    const simpleGame = $('simple-game');
+    if (simpleScheduler) simpleScheduler.hidden = !state.shell.isGameMode;
+    if (simpleGame) {
+      const appId = Number(state.shell.activeAppId) || 0;
+      const game = state.library.find(entry => Number(entry.appId) === appId);
+      const name = state.shell.activeGameName || (game && game.name) || `AppID ${appId}`;
+      simpleGame.innerHTML = appId ? `<option value="${appId}">${esc(name)}</option>` : `<option value="0">${esc(currentDict().noGameSelected)}</option>`;
+      simpleGame.value = String(appId);
+      simpleGame.disabled = appId === 0;
+    }
+  }
+
+  function pushSettingsPatch(patch) {
+    send('saveSettings', { settings: patch });
+  }
+
+  function tickClock() {
+    const d = new Date();
+    $('footer-clock').textContent = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+  tickClock();
+  setInterval(tickClock, 15000);
+
+  document.addEventListener('click', e => {
+    const nav = e.target.closest('[data-page]');
+    if (nav) { setPage(nav.dataset.page); return; }
+
+    const goto = e.target.closest('[data-goto]');
+    if (goto) { setPage(goto.dataset.goto); return; }
+
+    const openGame = e.target.closest('[data-open-app]');
+    if (openGame) { send('openGame', { appId: Number(openGame.dataset.openApp) }); return; }
+
+    const libChip = e.target.closest('[data-lib-filter]');
+    if (libChip) {
+      state.libFilter = libChip.dataset.libFilter;
+      state.libShown = 120;
+      document.querySelectorAll('[data-lib-filter]').forEach(c => c.classList.toggle('active', c === libChip));
+      renderLibrary(); return;
+    }
+
+    const achChip = e.target.closest('[data-ach-filter]');
+    if (achChip) {
+      state.achFilter = achChip.dataset.achFilter;
+      document.querySelectorAll('[data-ach-filter]').forEach(c => c.classList.toggle('active', c === achChip));
+      renderAchievements(); return;
+    }
+
+    const eye = e.target.closest('[data-eye]');
+    if (eye) { send('toggleSpoiler', { apiName: eye.dataset.eye }); return; }
+
+    const mv = e.target.closest('[data-move]');
+    if (mv) { send('moveAchievement', { apiName: mv.dataset.move, dir: Number(mv.dataset.dir) }); return; }
+
+    const preset = e.target.closest('[data-preset]');
+    if (preset) { send('applyPreset', { preset: preset.dataset.preset }); return; }
+
+    const cm = e.target.closest('[data-chain-move]');
+    if (cm) { send('moveChainItem', { index: Number(cm.dataset.chainMove), dir: Number(cm.dataset.dir) }); return; }
+
+    const cd = e.target.closest('[data-chain-del]');
+    if (cd) { send('removeChainItem', { index: Number(cd.dataset.chainDel) }); return; }
+
+    const loadSchedule = e.target.closest('[data-load-schedule]');
+    if (loadSchedule) { send('loadSchedule', { id: loadSchedule.dataset.loadSchedule }); return; }
+
+    const deleteSchedule = e.target.closest('[data-delete-schedule]');
+    if (deleteSchedule) { send('deleteSchedule', { id: deleteSchedule.dataset.deleteSchedule }); return; }
+
+    const th = e.target.closest('[data-theme]');
+    if (th) { pushSettingsPatch({ bgTheme: th.dataset.theme }); return; }
+  });
+
+  $('modal-cancel').onclick = () => closeModal(false);
+  $('modal-ok').onclick = () => closeModal(true);
+  $('modal-ack').onchange = e => { $('modal-ok').disabled = !e.target.checked; };
+  $('btn-sync-lib').onclick = () => send('syncLibrary');
+  $('btn-lib-more').onclick = () => { state.libShown += 120; renderLibrary(); };
+  $('lib-search').oninput = e => { state.libSearch = e.target.value; state.libShown = 120; renderLibrary(); };
+  $('lib-grid').addEventListener('change', e => {
+    if (e.target.matches('[data-game-check]'))
+      send('selectLibraryGame', { appId: Number(e.target.dataset.gameCheck), selected: e.target.checked });
+  });
+  $('btn-select-all-games').onclick = () => send('selectAllLibraryGames');
+  $('btn-clear-game-selection').onclick = () => send('clearLibrarySelection');
+  $('btn-bulk-unlock').onclick = async () => {
+    const count = state.library.filter(g => g.isBulkSelected).length;
+    if (!count) { toast('warn', currentDict().bulkNoGames); return; }
+    if (await confirmModal(d => [d.bulkConfirmUnlockTitle, d.bulkConfirmCount.replace('{count}', count) + '\n\n' + d.bulkDisclaimer], true, true))
+      send('startBulkQueue', { operation: 'unlock', confirmed: true });
+  };
+  $('btn-bulk-reset').onclick = async () => {
+    const count = state.library.filter(g => g.isBulkSelected).length;
+    if (!count) { toast('warn', currentDict().bulkNoGames); return; }
+    if (await confirmModal(d => [d.bulkConfirmResetTitle, d.bulkConfirmCount.replace('{count}', count) + '\n\n' + d.bulkDisclaimer], true, true))
+      send('startBulkQueue', { operation: 'reset', confirmed: true });
+  };
+  $('btn-bulk-pause').onclick = () => send('pauseBulkQueue');
+  $('btn-bulk-resume').onclick = () => send('resumeBulkQueue');
+  $('btn-bulk-report').onclick = () => send('saveBulkReport');
+
+  $('btn-back-library').onclick = () => send('closeGameWindow');
+  $('ach-search').oninput = e => { state.achSearch = e.target.value; renderAchievements(); };
+  $('scheduler-search').oninput = e => { state.schedulerSearch = e.target.value; renderChain(); };
+
+  $('ach-chk-all').onchange = e => {
+    const ids = Array.from($('ach-tbody').querySelectorAll('tr')).map(r => r.dataset.api);
+    if (e.target.checked) send('selectAllLocked', { apiNames: ids });
+    else send('unselectAll');
+  };
+  $('btn-sel-locked').onclick = () => send('selectAllLocked');
+  $('btn-unsel-all').onclick = () => send('unselectAll');
+  $('btn-sort-rarity').onclick = () => send('sortAchievements', { mode: 'rarity' });
+  $('btn-sort-schema').onclick = () => send('sortAchievements', { mode: 'schema' });
+  $('btn-save-json').onclick = () => send('saveJson');
+  $('btn-load-json').onclick = () => send('loadJson');
+  let asfBusy = false;
+  let asfSwitchPending = false;
+  let asfRequestId = '';
+  let asfRequestNumber = 0;
+  let asfResponseTimer;
+  let asfStatusText = '';
+  let asfPendingCommand = '';
+  let asfQueuedBotCreation = null;
+  let asfLiveSnapshot = null;
+  function showAsfStatus(text, tone = 'normal') {
+    asfStatusText = text;
+    $('asf-status').dataset.tone = tone;
+    renderAsfStatus();
+  }
+  function renderAsfStatus() {
+    $('asf-status').textContent = asfStatusText.split('\n').map(localizeBackendText).join('\n');
+  }
+  function renderAsfLiveStatus() {
+    const status = $('asf-launch-status');
+    const d = asfLiveSnapshot;
+    if (!d) { status.hidden = true; status.textContent = ''; return; }
+    const prompt = d.snapshot;
+    const progress = d.launchProgress;
+    const trustworthy = !['offline', 'lost', 'checking', 'error'].includes(steamActivity?.view.Kind);
+    const farm = steamActivity?.view.Kind === 'preparing' && steamActivity.view.Account === d.key
+      ? 'Подготовка к фарму' : prompt.Farm;
+    let launchLine = d.launch || d.process;
+    let initialSetupHelp = '';
+    if (progress?.IsPending) {
+      const dict = currentDict();
+      const stage = dict['asfStage' + progress.Stage] || dict.asfStageProcess;
+      const elapsedSeconds = Math.max(0, Math.floor((Date.now() - progress.StartedAt) / 1000));
+      const elapsed = `${String(Math.floor(elapsedSeconds / 60)).padStart(2, '0')}:${String(elapsedSeconds % 60).padStart(2, '0')}`;
+      launchLine = `${stage} — ${elapsed}`;
+      if (progress.IsFirstRun && elapsedSeconds >= 60) initialSetupHelp = dict.asfInitialSetupHelp;
+    }
+    const show = [launchLine, initialSetupHelp, prompt.Ipc ? 'IPC: ' + prompt.Ipc : '',
+      trustworthy && prompt.Steam ? 'Steam: ' + prompt.Steam : '',
+      trustworthy && farm && prompt.Steam === 'Connected' ? 'Farm: ' + farm : ''];
+    const live = show.filter(Boolean).join('\n').split('\n').map(localizeBackendText).join('\n');
+    if (status.textContent !== live) status.textContent = live;
+    status.hidden = !live;
+  }
+  let asfAccount = '';
+  let asfBoundBot = '';
+  let asfBotDraft = null;
+  let asfCanControl = false;
+  let asfRevision = 0;
+  let asfDirty = false;
+  let asfPrompt = null;
+  function applyAsfAccount(key, bot, enabled) {
+    const changedAccount = asfAccount !== key;
+    if (changedAccount || asfBoundBot !== bot) asfPrompt = null;
+    if (changedAccount) {
+      asfQueuedBotCreation = null;
+      asfBotDraft = null;
+      asfLiveSnapshot = null;
+      renderAsfLiveStatus();
+      showAsfStatus('');
+      $('asf-steam-login').value = '';
+      $('asf-steam-password').value = '';
+      $('asf-input-value').value = '';
+      $('asf-same-account').checked = false;
+    }
+    asfAccount = key;
+    asfBoundBot = bot;
+    asfCanControl = Boolean(key && enabled && bot);
+    $('asf-create-fields').hidden = Boolean(bot);
+    $('asf-bot').readOnly = Boolean(bot);
+    if (bot) asfBotDraft = null;
+    const displayedBot = bot || asfBotDraft || '';
+    if ($('asf-bot').value !== displayedBot) $('asf-bot').value = displayedBot;
+    renderAsfAccount();
+  }
+  function renderAsfAccount() {
+    const bot = asfBoundBot;
+    const key = asfAccount;
+    const english = document.documentElement.lang === 'en';
+    $('asf-bot-state').textContent = bot ? (english ? 'Bound' : 'Привязан')
+      : (english ? 'Setup required' : 'Нужна настройка');
+    const profile = key && key === state.shell.steamId ? state.shell : null;
+    const name = profile?.persona && profile.persona !== "Steam" ? profile.persona : key;
+    $("asf-account").textContent = name || (english ? "Open Steam and sign in" : "Откройте Steam и войдите в аккаунт");
+    $("asf-account").title = key;
+    const avatar = $("asf-account-avatar");
+    if (profile?.personaAvatar) avatar.src = profile.personaAvatar;
+    else avatar.removeAttribute("src");
+    avatar.hidden = !profile?.personaAvatar;
+    $("asf-account-initial").hidden = !avatar.hidden;
+  }
+
+  let steamActivity = null;
+  let steamWaitCancellation = false;
+  function renderSteamActivity(view, canCancel) {
+    if (view) {
+      const wasPending = farmStartPending();
+      if (steamActivity?.view.Account === view.Account && view.Observed < steamActivity.view.Observed) return;
+      if (steamActivity?.view.Kind !== view.Kind || steamActivity.view.Since !== view.Since)
+        steamWaitCancellation = false;
+      steamActivity = { view, canCancel };
+      if (wasPending !== farmStartPending()) updateAsfButtons();
+    }
+    const current = steamActivity?.view;
+    if (!current) return;
+    const english = document.documentElement.lang === 'en';
+    const labels = {
+      idle: ['Steam подключён', 'Steam connected', 'Нет активных операций', 'No active operations'],
+      farm: ['Фарм карточек ASF', 'ASF card farming', 'Фарм активен', 'Farming active'],
+      sam: ['Активная операция SAM', 'SAM operation in progress', 'Работа с достижениями', 'Working on achievements'],
+      toSam: ['Переключение на SAM', 'Switching to SAM', 'Действие принято. Ожидается завершение фарма и освобождение аккаунта.', 'Action accepted. Waiting for farming to stop and release the account.'],
+      toAsf: ['Переключение на ASF', 'Switching to ASF', 'Ожидается завершение операции SAM и готовность ASF.', 'Waiting for SAM to finish and ASF to become ready.'],
+      occupied: ['Ожидание освобождения аккаунта Steam', 'Waiting for Steam to release the account', 'Steam ещё не завершил предыдущую игровую сессию. Фарм начнётся автоматически после освобождения аккаунта.', 'Steam is still closing the previous game session. Farming will begin automatically when the account is free.'],
+      preparing: ['Подготовка к фарму', 'Preparing to farm', 'ASF проверяет готовность аккаунта. Обычно это занимает около минуты, но время может отличаться. Фарм начнётся автоматически.', 'ASF is checking whether the account is ready. This usually takes about a minute, but the time can vary. Farming will start automatically.'],
+      paused: ['ASF на паузе', 'ASF paused', 'Фарм приостановлен', 'Farming is paused'],
+      reconnecting: ['Восстановление соединения', 'Reconnecting', 'ASF восстанавливает подключение к Steam', 'ASF is reconnecting to Steam'],
+      lost: ['Связь со Steam потеряна', 'Steam connection lost', 'Фарм не подтверждён', 'Farming is unconfirmed'],
+      offline: ['Интернет недоступен', 'Internet unavailable', 'Ожидается восстановление соединения', 'Waiting for the connection to return'],
+      error: ['Ошибка подключения', 'Connection error', 'SAM не получил актуальное состояние ASF', 'SAM could not read the current ASF state'],
+      connected: ['ASF подключён к Steam', 'ASF connected to Steam', 'Фарм пока не подтверждён', 'Farming has not started yet'],
+      checking: ['Проверяем состояние Steam', 'Checking Steam status', 'Ожидается актуальный статус', 'Waiting for a fresh status'],
+      disconnected: ['Steam не подключён', 'Steam disconnected', '', '']
+    };
+    const kind = Date.now() - current.Observed > 12000 ? 'checking' : current.Kind;
+    const label = labels[kind] || labels.checking;
+    const elapsed = kind === current.Kind && Number.isFinite(current.Since) ? Math.max(0, Math.floor((Date.now() - current.Since) / 1000)) : null;
+    const counter = elapsed === null ? '' : ' — ' + String(Math.floor(elapsed / 60)).padStart(2, '0') + ':' + String(elapsed % 60).padStart(2, '0');
+    $('steam-card').dataset.activity = kind;
+    const title = $('steam-activity');
+    if (title.textContent !== label[english ? 1 : 0] + counter) title.textContent = label[english ? 1 : 0] + counter;
+    const detail = $('steam-activity-detail');
+    detail.textContent = label[english ? 3 : 2];
+    detail.hidden = !detail.textContent;
+    const cancel = $('steam-activity-cancel');
+    cancel.hidden = kind !== current.Kind || !steamActivity.canCancel;
+    cancel.disabled = asfBusy || steamWaitCancellation;
+    cancel.textContent = kind === 'preparing'
+      ? (english ? 'Cancel start' : 'Отменить запуск')
+      : (english ? 'Cancel wait' : 'Отменить ожидание');
+  }
+
+  $('steam-activity-cancel').onclick = () => {
+    const current = steamActivity?.view;
+    if (!current || !steamActivity.canCancel || asfBusy || steamWaitCancellation ||
+        Date.now() - current.Observed > 12000) return;
+    steamWaitCancellation = true;
+    if (Number.isFinite(current.FarmWaitSince)) requestAsf('asfCancelWait', { since: String(current.FarmWaitSince) });
+    else if (current.Kind === 'toSam') send('cancelSteamWait');
+    renderSteamActivity();
+  };
+  setInterval(() => renderSteamActivity(), 1000);
+  setInterval(() => renderAsfLiveStatus(), 1000);
+
+  function farmStartPending() {
+    const view = steamActivity?.view;
+    return view?.Account === asfAccount && Number.isFinite(view.FarmWaitSince);
+  }
+
+  function updateAsfButtons() {
+    renderAsfPrompt();
+    $('asf-form').querySelectorAll('input, button').forEach(el => { el.disabled = asfBusy; });
+    document.querySelectorAll('#view-asf .asf-create-bot input, #view-asf .asf-create-bot select, #view-asf .asf-create-bot button').forEach(el => { el.disabled = asfBusy; });
+    $('asf-save-simple').disabled = asfBusy;
+    $('asf-check').disabled = asfBusy || asfDirty;
+    const launchProgress = asfLiveSnapshot?.launchProgress;
+    const waitingForIpc = Boolean(launchProgress?.IsPending && !launchProgress?.IpcReady);
+    $('asf-start-process').disabled = asfBusy || asfDirty || waitingForIpc;
+    $('asf-create-bot').disabled = asfBusy || asfDirty || Boolean(asfQueuedBotCreation);
+    $('asf-stop-process').disabled = asfBusy;
+    $('asf-browse').disabled = asfBusy;
+    document.querySelectorAll('[data-asf-action]').forEach(el => {
+      const action = el.dataset.asfAction;
+      const connected = asfPrompt?.Steam === 'Connected';
+      const available = asfPrompt?.Available && (action === 'start'
+        ? asfPrompt.CanStart || (connected && asfPrompt.Farm !== 'Farming')
+        : action === 'stop' || (connected && (action === 'resume' ? asfPrompt.Farm === 'Paused' : asfPrompt.Farm !== 'Paused')));
+      if (action === 'start') {
+        const english = document.documentElement.lang === 'en';
+        el.textContent = farmStartPending()
+          ? (english ? 'Starting farming…' : 'Запуск фарма…')
+          : connected ? (english ? 'Start farming' : 'Запустить фарм')
+          : currentDict().asfBotStart;
+      }
+      el.title = !asfCanControl ? (document.documentElement.lang === 'en' ? 'Configure and bind an ASF bot first.' : 'Сначала настройте и привяжите бота ASF.')
+        : !available ? (document.documentElement.lang === 'en' ? 'The bot is not ready for this action. Check the ASF and Steam status.' : 'Бот пока не готов к этому действию. Проверьте состояние ASF и Steam.') : '';
+      el.disabled = asfBusy || asfSwitchPending || !asfCanControl || !available ||
+        ((action === 'start' || action === 'resume') && farmStartPending());
+    });
+  }
+  function requestAsf(command, data = {}) {
+    if (asfBusy || asfSwitchPending || (command === 'asfControl' &&
+        (data.action === 'start' || data.action === 'resume') && farmStartPending())) return;
+    asfBusy = true;
+    asfPendingCommand = command;
+    updateAsfButtons();
+    const startingBot = command === 'asfControl' && data.action === 'start';
+    const pendingText = startingBot
+      ? 'Запускаем бота. Если Steam запросит подтверждение входа, одобрите его в приложении Steam.'
+      : 'Выполняется…';
+    showAsfStatus(pendingText, 'pending');
+    const requestId = asfRequestId = String(++asfRequestNumber);
+    const finishWithoutReply = () => {
+      clearTimeout(asfResponseTimer);
+      asfBusy = false;
+      asfPendingCommand = '';
+      asfRequestId = '';
+      asfCanControl = false;
+      updateAsfButtons();
+      showAsfStatus('Результат неизвестен. Проверьте статус ASF перед повтором команды.', 'error');
+    };
+    try {
+      if (!window.chrome?.webview) {
+        finishWithoutReply();
+        return;
+      }
+      send(command, { ...data, requestId });
+      // A confirmed handoff includes SAM cleanup before the normal bot command.
+      asfResponseTimer = setTimeout(finishWithoutReply, data.stopCurrentSam || command === 'asfCreateBot' ? 115000 : 55000);
+    } catch {
+      finishWithoutReply();
+    }
+  }
+  $('asf-bot').addEventListener('input', e => { if (!asfBoundBot) asfBotDraft = e.target.value; });
+  $('asf-form').onsubmit = e => {
+    e.preventDefault();
+    saveAsfSettings();
+  };
+  function saveAsfSettings() {
+    requestAsf('asfSave', { account: asfAccount, address: $('asf-address').value,
+      executablePath: $('asf-executable').value, password: $('asf-password').value,
+      bot: $('asf-bot').value, enabled: $('asf-enabled').checked,
+      leaveRunningOnSamClose: $('asf-leave-running').checked });
+  }
+  $('asf-save-simple').onclick = saveAsfSettings;
+  document.querySelectorAll('#view-asf .asf-step-connect input').forEach(el => el.addEventListener('input', () => {
+    asfDirty = true;
+    asfCanControl = false;
+    updateAsfButtons();
+    showAsfStatus('Сохраните эти настройки перед проверкой и созданием бота.');
+  }));
+  $('asf-form').addEventListener('input', () => {
+    asfDirty = true;
+    asfCanControl = false;
+    updateAsfButtons();
+    showAsfStatus('Сохраните изменения перед проверкой и запуском.');
+  });
+  $('asf-check').onclick = () => send('asfCheck');
+  $('asf-create-bot').onclick = async () => {
+    if (asfBusy) return;
+    if (asfDirty) { toast('warn', document.documentElement.lang === 'en' ? 'Save ASF settings first.' : 'Сначала сохраните настройки ASF.'); return; }
+    if (!asfAccount || !$('asf-same-account').checked || !$('asf-steam-login').value.trim() || !$('asf-steam-password').value) {
+      toast('warn', document.documentElement.lang === 'en' ? 'Enter the login and password and confirm the account.' : 'Введите логин и пароль и подтвердите аккаунт.'); return;
+    }
+    if (await confirmModal(d => ['ASF', d.asfCreateConfirm])) {
+      const password = $('asf-steam-password').value;
+      const request = { account: asfAccount, bot: $('asf-bot').value,
+        steamLogin: $('asf-steam-login').value.trim(), steamPassword: password, confirmedAccount: true };
+      const progress = asfLiveSnapshot?.launchProgress;
+      if (progress?.IsPending && !progress.IpcReady) {
+        asfQueuedBotCreation = request;
+        updateAsfButtons();
+        showAsfStatus(currentDict().asfQueuedCreate, 'pending');
+        return;
+      }
+      requestAsf('asfCreateBot', request);
+    }
+  };
+  function renderAsfPrompt() {
+    const prompt = asfPrompt || {};
+    const english = document.documentElement.lang === 'en';
+    const type = prompt.Type;
+    const deviceFallback = type === 7 && prompt.Stopped;
+    const message = deviceFallback
+      ? (english ? 'The login attempt ended. Enter the code from the Steam app.' : 'Попытка входа завершилась. Введите код из приложения Steam.')
+      : type === 3 ? (english ? 'Enter the Steam Guard code from your email.' : 'Введите код Steam Guard из письма.')
+      : type === 5 ? (english ? 'Enter the Steam Guard code from the mobile app.' : 'Введите код Steam Guard из приложения.')
+      : type === 7 ? (english ? 'Approve the sign-in in the Steam app, then confirm here.' : 'Подтвердите вход в приложении Steam, затем сообщите об этом здесь.')
+      : type > 0 ? (english ? 'ASF requests another type of input. Check ASF settings.' : 'ASF запрашивает другой тип ввода. Проверьте настройки ASF.')
+      : (english ? 'ASF accepted the input. Continue the sign-in.' : 'ASF принял ввод. Продолжите вход.');
+    $('asf-auth-panel').hidden = !(type > 0 || prompt.ContinueAvailable);
+    $('asf-auth-message').textContent = type > 0 && !prompt.Available
+      ? (english ? 'Waiting for ASF IPC. The last Steam Guard request is shown below.' : 'Ожидание IPC. Ниже показан последний запрос Steam Guard.') + ' ' + message
+      : message;
+    $('asf-code-fields').hidden = type !== 3 && type !== 5 && !deviceFallback;
+    $('asf-device-fields').hidden = type !== 7 || deviceFallback;
+    $('asf-device-confirm').hidden = !prompt.CanConfirmDevice;
+    $('asf-device-code').hidden = !prompt.CanConfirmDevice;
+    $('asf-auth-continue').hidden = !prompt.ContinueAvailable;
+    $('asf-auth-continue').textContent = english ? 'Continue sign-in' : 'Продолжить вход';
+    $('asf-device-confirm').textContent = english ? 'I approved in Steam' : 'Подтвердил в Steam';
+    $('asf-device-code').textContent = english ? 'Use a code' : 'Ввести код';
+    for (const id of ['asf-input-value', 'asf-submit-input', 'asf-device-confirm', 'asf-device-code', 'asf-auth-continue'])
+      $(id).disabled = asfBusy || !prompt.Available;
+  }
+
+  function sendAsfInput(value) {
+    if (asfBusy || !asfPrompt?.Available || !value) return;
+    requestAsf('asfBotInput', { account: asfAccount, bot: $('asf-bot').value,
+      inputType: String(asfPrompt.Type === 7 && asfPrompt.Stopped ? 5 : asfPrompt.Type), value });
+    $('asf-input-value').value = '';
+  }
+  $('asf-submit-input').onclick = () => sendAsfInput($('asf-input-value').value.trim());
+  $('asf-device-confirm').onclick = () => sendAsfInput('Y');
+  $('asf-device-code').onclick = () => sendAsfInput('N');
+  $('asf-auth-continue').onclick = () => document.querySelector('[data-asf-action="start"]').click();
+  setInterval(() => send('asfAuthStatus'), 2000);
+  window.addEventListener('focus', () => { if (state.shell.isGameMode) send('asfAuthStatus'); });
+  $('asf-browse').onclick = () => { if (!asfBusy) send('asfBrowse'); };
+  $('asf-start-process').onclick = () => requestAsf('asfStartProcess');
+  $('asf-stop-process').onclick = async () => {
+    const pending = asfLiveSnapshot?.launchProgress?.IsPending;
+    if (await confirmModal(d => ['ASF', pending ? d.asfConfirmStopDuringInit : d.asfConfirmStopProcess])) {
+      asfQueuedBotCreation = null;
+      updateAsfButtons();
+      requestAsf('asfStopProcess');
+    }
+  };
+  $('asf-advanced').onclick = () => { if (!asfBusy) send('asfSettings'); };
+  document.querySelectorAll('[data-asf-action]').forEach(button => {
+    button.onclick = async () => {
+      const action = button.dataset.asfAction;
+      const account = asfAccount;
+      const label = action === 'pause' ? 'asfBotPause' : 'asfBotStop';
+      const switchingToFarm = action === 'start' || action === 'resume';
+      if ((switchingToFarm || await confirmModal(d => ['ASF', d.asfConfirmBotAction.replace('{action}', d[label]).replace('{account}', account)])) && account === asfAccount)
+        requestAsf('asfControl', { account, action });
+    };
+  });
+  $('btn-run-sched').onclick = () => send('runScheduler');
+  $('btn-refresh-game-stats').onclick = async () => {
+    if (await confirmModal(d => ['Steam', d.refreshGameStatsConfirm])) send('refreshGameStats');
+  };
+  $('btn-apply-custom').onclick = () => send('applyPreset', { preset: 'custom', timer: $('custom-timer-input').value.trim() });
+  $('custom-timer-input').onkeydown = e => { if (e.key === 'Enter') $('btn-apply-custom').click(); };
+
+  $('btn-lock-selected').onclick = async () => {
+    const count = state.achievements.filter(x => x.isSelected && x.isUnlocked).length;
+    if (count === 0) { toast('warn', currentDict().selectUnlockedWarning); return; }
+    if (await confirmModal(d => [d.confirmLockTitle, d.confirmLockBody.replace('{count}', count)])) {
+      send('lockSelected');
+    }
+  };
+  $('btn-reset-all').onclick = async () => {
+    if (await confirmModal(d => [d.confirmResetTitle, d.confirmResetBody])) {
+      send('resetAllStats');
+    }
+  };
+
+  function delaySeconds(value) {
+    if (value == null) return null;
+    const parts = String(value).trim().split(':');
+    if (parts.length !== 2 && parts.length !== 3) return null;
+    if (parts.some(part => !/^\d+$/.test(part))) return null;
+    const numbers = parts.map(Number);
+    if (parts.length === 2 && numbers[1] >= 60) return null;
+    if (parts.length === 3 && (numbers[1] >= 60 || numbers[2] >= 60)) return null;
+    const seconds = parts.length === 2
+      ? numbers[0] * 60 + numbers[1]
+      : numbers[0] * 3600 + numbers[1] * 60 + numbers[2];
+    return Number.isSafeInteger(seconds) && seconds <= 2147483647 ? seconds : null;
+  }
+
+  function exactTimeSeconds(value) {
+    if (value == null) return -1;
+    const text = String(value).trim();
+    if (!text) return -1;
+    const parts = text.split(':');
+    if (parts.length !== 2 && parts.length !== 3) return null;
+    if (parts.some(part => !/^\d+$/.test(part))) return null;
+    const numbers = parts.map(Number);
+    if (numbers[0] >= 24 || numbers[1] >= 60 || (parts.length === 3 && numbers[2] >= 60)) return null;
+    return numbers[0] * 3600 + numbers[1] * 60 + (numbers[2] || 0);
+  }
+
+  function isValidDelay(value) {
+    return delaySeconds(value) !== null;
+  }
+
+  function isValidExactTime(value) {
+    return exactTimeSeconds(value) !== null;
+  }
+
+  function acknowledgeTimeInputDrafts(items) {
+    items.forEach(item => {
+      const delayKey = `delay:${item.apiName}`;
+      const delayDraftSeconds = delaySeconds(state.timeInputDrafts.get(delayKey));
+      const serverDelaySeconds = delaySeconds(item.delayText || '00:15');
+      if (state.timeInputDrafts.has(delayKey) && delayDraftSeconds !== null
+        && delayDraftSeconds === serverDelaySeconds)
+        state.timeInputDrafts.delete(delayKey);
+      const exactKey = `exact:${item.apiName}`;
+      const exactDraftSeconds = exactTimeSeconds(state.timeInputDrafts.get(exactKey));
+      const serverExactSeconds = exactTimeSeconds(item.exactTime || '');
+      if (state.timeInputDrafts.has(exactKey) && exactDraftSeconds !== null
+        && exactDraftSeconds === serverExactSeconds)
+        state.timeInputDrafts.delete(exactKey);
+    });
+  }
+
+  function commitTimeInput(input) {
+    const delay = Boolean(input.dataset.delay);
+    const apiName = delay ? input.dataset.delay : input.dataset.exact;
+    const value = input.value.trim();
+    const key = `${delay ? 'delay' : 'exact'}:${apiName}`;
+    const pendingCommit = state.timeInputCommitTimers.get(key);
+    if (pendingCommit) clearTimeout(pendingCommit);
+    state.timeInputCommitTimers.delete(key);
+    const valid = delay ? isValidDelay(value) : isValidExactTime(value);
+    input.setAttribute('aria-invalid', String(!valid));
+    if (!valid || input.dataset.committedValue === value) return;
+
+    state.timeInputDrafts.set(key, value);
+    send(delay ? 'setDelay' : 'setExactTime', { apiName, value });
+    input.dataset.committedValue = value;
+  }
+
+  $('ach-tbody').addEventListener('focusin', e => {
+    if (e.target.dataset.delay || e.target.dataset.exact)
+      e.target.dataset.committedValue = e.target.value.trim();
+  });
+  $('ach-tbody').addEventListener('input', e => {
+    const input = e.target;
+    if (input.dataset.delay) {
+      const key = `delay:${input.dataset.delay}`;
+      state.timeInputDrafts.set(key, input.value);
+      input.setAttribute('aria-invalid', String(input.value.trim().length > 0 && !isValidDelay(input.value)));
+    } else if (input.dataset.exact) {
+      const key = `exact:${input.dataset.exact}`;
+      state.timeInputDrafts.set(key, input.value);
+      input.setAttribute('aria-invalid', String(input.value.trim().length > 0 && !isValidExactTime(input.value)));
+    }
+    const key = input.dataset.delay ? `delay:${input.dataset.delay}` : input.dataset.exact ? `exact:${input.dataset.exact}` : null;
+    if (key) {
+      const pendingCommit = state.timeInputCommitTimers.get(key);
+      if (pendingCommit) clearTimeout(pendingCommit);
+      if (input.value.trim() && (input.dataset.delay ? isValidDelay(input.value) : isValidExactTime(input.value))) {
+        state.timeInputCommitTimers.set(key, setTimeout(() => {
+          state.timeInputCommitTimers.delete(key);
+          commitTimeInput(input);
+        }, 500));
+      } else {
+        state.timeInputCommitTimers.delete(key);
+      }
+    }
+  });
+  $('ach-tbody').addEventListener('change', e => {
+    if (e.target.dataset.chk) send('toggleSelect', { apiName: e.target.dataset.chk, selected: e.target.checked });
+    else if (e.target.dataset.delay || e.target.dataset.exact) commitTimeInput(e.target);
+  });
+  $('ach-tbody').addEventListener('focusout', e => {
+    if (e.target.dataset.delay || e.target.dataset.exact) commitTimeInput(e.target);
+  });
+  $('ach-tbody').addEventListener('keydown', e => {
+    if ((e.target.dataset.delay || e.target.dataset.exact) && e.key === 'Enter') {
+      e.preventDefault();
+      commitTimeInput(e.target);
+      e.target.blur();
+    }
+  });
+
+  $('btn-add-chain').onclick = () => send('addChainPlans');
+  $('btn-add-chain-empty').onclick = () => send('addChainPlans');
+  $('btn-clear-chain').onclick = () => send('clearChain');
+  $('btn-start-chain').onclick = () => send('startChain');
+  $('btn-pause-chain').onclick = () => send('pauseChain', { paused: !(state.chain && state.chain.paused) });
+  $('btn-skip-chain').onclick = () => send('skipChainItem');
+  $('btn-retry-failed').onclick = () => send('retryFailed');
+  $('btn-save-schedule').onclick = () => send('saveSchedule', { name: $('schedule-name').value.trim(), mode: 'simple' });
+  $('btn-create-simple').onclick = () => send('createSimpleSchedule', {
+    appId: Number($('simple-game').value || 0),
+    name: $('schedule-name').value.trim(),
+    delay: $('simple-delay').value.trim()
+  });
+
+  $('set-lang').onchange = e => pushSettingsPatch({ language: e.target.value });
+  $('btn-reset-settings').onclick = () => pushSettingsPatch({
+    bgTheme: 'midnight',
+    accentColor: '#3B82F6',
+    fontFamily: 'Segoe UI',
+    cornerRadius: '14,10',
+    density: 'normal'
+  });
+  $('btn-open-backups').onclick = () => send('openBackupFolder');
+
+  function setupResizablePanel(handleId, storageKey, cssProperty, minWidth, maxWidth, getStartWidth) {
+    const handle = $(handleId);
+    if (!handle) return;
+
+    const root = document.documentElement;
+    const savedWidth = Number(localStorage.getItem(storageKey));
+    if (Number.isFinite(savedWidth) && savedWidth >= minWidth && savedWidth <= maxWidth)
+      root.style.setProperty(cssProperty, `${savedWidth}px`);
+
+    let startX = 0;
+    let startWidth = 0;
+    let active = false;
+    handle.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      startX = e.clientX;
+      startWidth = getStartWidth();
+      active = true;
+      handle.setPointerCapture(e.pointerId);
+    });
+    handle.addEventListener('pointermove', e => {
+      if (!active) return;
+      const delta = e.clientX - startX;
+      const width = Math.max(minWidth, Math.min(maxWidth, startWidth + (cssProperty === '--sidebar-width' ? delta : -delta)));
+      root.style.setProperty(cssProperty, `${width}px`);
+    });
+    const finishResize = () => {
+      if (!active) return;
+      active = false;
+      const width = parseFloat(getComputedStyle(root).getPropertyValue(cssProperty));
+      if (Number.isFinite(width)) localStorage.setItem(storageKey, String(width));
+    };
+    handle.addEventListener('pointerup', finishResize);
+    handle.addEventListener('pointercancel', finishResize);
+    handle.addEventListener('keydown', e => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      const delta = (e.key === 'ArrowRight' ? 12 : -12) * (cssProperty === '--sidebar-width' ? 1 : -1);
+      const width = Math.max(minWidth, Math.min(maxWidth, getStartWidth() + delta));
+      root.style.setProperty(cssProperty, `${width}px`);
+      localStorage.setItem(storageKey, String(width));
+    });
+  }
+
+  setupResizablePanel('sidebar-resize-handle', 'sam-sidebar-width', '--sidebar-width', 180, 420,
+    () => parseFloat(getComputedStyle($('app-sidebar')).width) || 236);
+  setupResizablePanel('scheduler-resize-handle', 'sam-scheduler-side-width', '--scheduler-side-width', 260, 560,
+    () => parseFloat(getComputedStyle($('scheduler-side')).width) || 360);
+
+  document.addEventListener('keydown', e => {
+    if (e.ctrlKey && e.key.toLowerCase() === 'f') {
+      e.preventDefault();
+      if (state.page === 'library') $('lib-search').focus();
+      else if (state.page === 'achievements' && state.shell.isGameMode) $('ach-search').focus();
+      else if (state.page === 'chains') $('scheduler-search').focus();
+    } else if (e.key === 'Escape') {
+      if (!$('confirm-modal').hidden) closeModal(false);
+    }
+  });
+
+  if (window.chrome && window.chrome.webview) {
+    window.chrome.webview.addEventListener('message', e => {
+      const d = e.data;
+      if (!d || !d.type) return;
+      const dict = currentDict();
+      switch (d.type) {
+        case 'steamActivity': renderSteamActivity(d.activity, d.canCancel); break;
+        case 'asfSnapshot': {
+          if (asfBusy || d.revision < asfRevision || d.key !== (state.shell.steamId || '')) break;
+          if (state.page !== 'asf' || asfDirty) break;
+          asfRevision = d.revision;
+          applyAsfAccount(d.key, d.bot, d.Enabled);
+          const prompt = d.snapshot;
+          asfLiveSnapshot = d;
+          renderAsfLiveStatus();
+          if (d.launch && asfStatusText === 'Команда принята. Запускаем ASF.') showAsfStatus('');
+          if (asfPrompt?.Type !== prompt.Type || asfPrompt?.Stopped !== prompt.Stopped)
+            $('asf-input-value').value = '';
+          if (prompt.LoginError && !prompt.Type && prompt.LoginError !== asfPrompt?.LoginError)
+            showAsfStatus('ASF сообщил об ошибке входа: ' + prompt.LoginError, 'error');
+          asfPrompt = prompt;
+          updateAsfButtons();
+          if (asfQueuedBotCreation && asfQueuedBotCreation.account === d.key &&
+              d.launchProgress?.IpcReady && !asfBusy && !asfDirty) {
+            const queued = asfQueuedBotCreation;
+            asfQueuedBotCreation = null;
+            requestAsf('asfCreateBot', queued);
+          } else if (asfQueuedBotCreation && asfQueuedBotCreation.account === d.key &&
+              d.launchProgress && !d.launchProgress.IsPending && !d.launchProgress.IpcReady) {
+            asfQueuedBotCreation = null;
+            showAsfStatus(currentDict().asfStoppedBeforeIpc, 'error');
+            updateAsfButtons();
+          }
+          break;
+        }
+        case 'asfPage': {
+          if ((d.requestId || '') !== asfRequestId) break;
+          clearTimeout(asfResponseTimer);
+          asfRequestId = '';
+          if (d.revision !== undefined) asfRevision = Math.max(asfRevision, d.revision);
+          const { key, Enabled, Address, ExecutablePath, LeaveRunningOnSamClose, bot, status, error,
+            needsSwitchConfirmation, action, switchTicket, closeGameWindows } = d.data;
+          asfBusy = false;
+          steamWaitCancellation = false;
+          renderSteamActivity();
+          asfPrompt = null;
+          if (key !== undefined && key !== (state.shell.steamId || '')) {
+            updateAsfButtons();
+            send('asfAuthStatus');
+            break;
+          }
+          if (needsSwitchConfirmation) {
+            asfSwitchPending = true;
+            updateAsfButtons();
+            showAsfStatus('');
+            confirmModal(d => ['Steam', closeGameWindows > 0 ? d.asfCloseGameWindows : d.asfSwitchToFarm, d.asfSwitch]).then(approved => {
+              asfSwitchPending = false;
+              updateAsfButtons();
+              if (approved && state.page === 'asf' && key === asfAccount && !asfDirty)
+                requestAsf('asfControl', { account: key, action, stopCurrentSam: true, switchTicket });
+              else send('asfAuthStatus');
+            });
+            break;
+          }
+          if (!error) {
+            asfDirty = false;
+            applyAsfAccount(key, bot, Enabled);
+            $('asf-address').value = Address;
+            $('asf-executable').value = ExecutablePath || '';
+            $('asf-enabled').checked = Enabled;
+            $('asf-leave-running').checked = Boolean(LeaveRunningOnSamClose);
+            $('asf-password').value = '';
+          }
+          if (asfPendingCommand === 'asfCreateBot' && (status || '').startsWith('Бот сохранён')) {
+            $('asf-steam-password').value = '';
+            $('asf-same-account').checked = false;
+          }
+          asfPendingCommand = '';
+          updateAsfButtons();
+          showAsfStatus(error || (status || '').split(' | ').join('\n'), error ? 'error' : 'normal');
+          send('asfAuthStatus');
+          break;
+        }
+        case 'asfBrowse':
+          if (d.path) {
+            $('asf-executable').value = d.path;
+            asfDirty = true;
+            asfCanControl = false;
+            updateAsfButtons();
+            showAsfStatus('Сохраните путь к ASF перед запуском.');
+          }
+          break;
+        case 'state': {
+          const changedAccount = state.shell.dataAccount !== d.dataAccount;
+          const changedSteamId = (state.shell.steamId || '') !== (d.steamId || '');
+          state.shell = d;
+          if (changedAccount) {
+            state.library = [];
+            state.bulk = null;
+            state.chain = {};
+            renderLibrary();
+            renderBulkQueue();
+          }
+          if (changedSteamId && !d.isGameMode) {
+            applyAsfAccount(d.steamId || '', '', false);
+            updateAsfButtons();
+          }
+          renderShell();
+          if (!d.isGameMode) renderAsfAccount();
+          break;
+        }
+        case 'library':
+          if ((d.account || '') !== (state.shell.dataAccount || '')) break;
+          state.library = d.items || [];
+          renderLibrary(); renderChain();
+          break;
+        case 'bulkQueue': renderBulkQueue(d); break;
+        case 'achievements': renderAchievements(d); break;
+        case 'timeline': applyTimelineDelta(d); break;
+        case 'rowStatus': applyRowStatus(d); break;
+        case 'chain': state.chain = d; renderChain(); break;
+        case 'progress': {
+          const pct = d.total > 0 ? (d.current / d.total * 100) : 0;
+          if (d.mode === 'chain') {
+            $('chain-prog-wrap').hidden = !d.running;
+            $('chain-prog-bar').style.width = `${pct.toFixed(1)}%`;
+            $('chain-prog-count').textContent = `${d.current} / ${d.total}`;
+          } else {
+            $('sched-progress-bar').style.width = `${pct.toFixed(1)}%`;
+            const rb = $('btn-run-sched');
+            rb.classList.toggle('running', Boolean(d.running));
+            $('btn-run-sched-label').textContent = d.running ? dict.btnStopSched : dict.btnRunSched;
+          }
+          break;
+        }
+        case 'toast': toast(d.kind, d.text); break;
+      }
+    });
+    send('ready');
+  }
+})();
