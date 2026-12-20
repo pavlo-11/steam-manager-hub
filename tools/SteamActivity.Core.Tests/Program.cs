@@ -26,6 +26,31 @@ namespace Sam.SteamActivity.Tests
             if (args.Length == 1) return _failed;
             CoreTests();
             SamIntegrationTests();
+            Run("game-time to ASF asks for confirmation before acquiring Steam", () =>
+            {
+                bool started = false;
+                bool confirmation = SteamSwitchPreflight.RequiresConfirmation(
+                    startsFarming: true, gameTimeActive: true, samOperationActive: false,
+                    hasUnapprovedGameProcess: false, confirmationApproved: false);
+                Assert(confirmation, "active game-time session did not request confirmation");
+                if (!confirmation) started = true;
+                Assert(!started, "ASF began before confirmation");
+            });
+            Run("cancelled game-time to ASF switch leaves session running", () =>
+            {
+                bool timeSessionRunning = true;
+                bool approved = false;
+                bool confirmation = SteamSwitchPreflight.RequiresConfirmation(true, timeSessionRunning,
+                    false, false, approved);
+                if (confirmation && approved) timeSessionRunning = false;
+                Assert(confirmation && timeSessionRunning, "cancel altered the active game-time session");
+            });
+            Run("confirmed game-time to ASF switch proceeds after confirmation", () =>
+            {
+                bool confirmation = SteamSwitchPreflight.RequiresConfirmation(true, true, false, false, false);
+                bool allowed = confirmation && !SteamSwitchPreflight.RequiresConfirmation(true, true, false, false, true);
+                Assert(allowed, "confirmed switch remained blocked by the game-time conflict");
+            });
             Run("valid binding and lookup", () => { var r = new AccountBindingRegistry(); r.Add("acct-A", "BotA"); SteamAccountBinding b; Assert(r.TryGet("acct-A", out b) && b.BotName == "BotA", "lookup failed"); });
             Run("empty account key rejected", () => Throws<ArgumentException>(() => new AccountBindingRegistry().Add("  ", "BotA")));
             Run("empty bot name rejected", () => Throws<ArgumentException>(() => new AccountBindingRegistry().Add("acct-A", " ")));

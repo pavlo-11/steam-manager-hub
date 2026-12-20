@@ -4742,6 +4742,9 @@ private void LogBulkActivity(string category, string message)
                     bool startFarm = (action == "start" || action == "resume") && saved.Enabled &&
                         saved.Bindings.TryGetValue(key, out _);
                     string boundBot = startFarm ? saved.Bindings[key] : null;
+                    bool gameTimeActive = startFarm && (_gameTimeStarting || _gameTimeSession != null ||
+                        _gameTimeWorkerProcess != null && !_gameTimeWorkerProcess.HasExited ||
+                        _gameTimeOperation != null && !_gameTimeOperation.IsCompleted);
                     bool activeSam = startFarm && HasAsfSwitchConflict(boundBot);
                     var currentProcesses = startFarm ? FindSteamGameProcesses(key) : new HashSet<(int Pid, long Started)>();
                     var timeWorkers = startFarm ? FindGameTimeWorkerProcesses(key) : new HashSet<(int Pid, long Started)>();
@@ -4760,7 +4763,7 @@ private void LogBulkActivity(string category, string message)
                         PostJson(new { type = "asfPage", requestId, revision, data = new { needsSwitchConfirmation = true,
                             action, key, switchTicket = _gameExitConsent.Ticket, closeGameWindows = processes.Count(pid => !timeWorkers.Contains(pid)) } });
                     }
-                    if ((activeSam && !consent) || !conflicts.IsSubsetOf(allowed))
+                    if (Sam.SteamActivity.SteamSwitchPreflight.RequiresConfirmation(startFarm, gameTimeActive, activeSam && !gameTimeActive, !conflicts.IsSubsetOf(allowed), consent))
                     {
                         RequestSwitchConfirmation(conflicts);
                         return;
