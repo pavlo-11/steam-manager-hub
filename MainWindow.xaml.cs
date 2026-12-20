@@ -304,6 +304,7 @@ namespace SamModernScheduler1111
         private ulong _dataAccount;
         private ulong _initialLibraryAccount;
         private int _initialLibraryAttempts;
+        private string _profileInput = "";
         private string _libraryCachePath => Path.Combine(AccountDataRoot, "library_cache.json");
         private string _backupDir => Path.Combine(AccountDataRoot, "backups");
         private string _scheduleDir => Path.Combine(AccountDataRoot, "schedules");
@@ -3397,10 +3398,15 @@ private void LogBulkActivity(string category, string message)
             _history.Clear();
             _selectedLibraryGames.Clear();
             _bulkQueue = new BulkQueueModel();
+            _profileInput = "";
+            _profileStats = new SteamProfileStats();
             if (account == 0) return;
             Directory.CreateDirectory(AccountDataRoot);
             Directory.CreateDirectory(_backupDir);
             Directory.CreateDirectory(_scheduleDir);
+            _profileInput = TryReadJson<string>(Path.Combine(AccountDataRoot, "profile_input.json")) ??
+                (_settings.SteamProfileInput ?? _settings.SteamProfile ?? "");
+            _profileStats.ProfileInput = _profileInput;
             LoadLibraryCache();
             LoadSchedulerData();
             LoadBulkQueue();
@@ -5086,10 +5092,10 @@ private void LogBulkActivity(string category, string message)
 
         private async Task LoadProfileStatsAsync(string input)
         {
+            if (!HasCurrentAccountData) return;
             string profileInput = (input ?? "").Trim();
-            _settings.SteamProfileInput = profileInput;
-            _settings.SteamProfile = profileInput;
-            SaveSettings();
+            _profileInput = profileInput;
+            TryWriteJson(Path.Combine(AccountDataRoot, "profile_input.json"), profileInput);
 
             _profileStats = new SteamProfileStats
             {
@@ -5519,26 +5525,27 @@ private void LogBulkActivity(string category, string message)
 
         private void SendProfileStats()
         {
+            var profile = HasCurrentAccountData ? _profileStats : new SteamProfileStats();
             PostJson(new
             {
                 type = "profileStats",
-                ok = _profileStats.Ok,
-                isPrivate = _profileStats.IsPrivate,
-                errorMessage = _profileStats.ErrorMessage,
-                profileInput = _profileStats.ProfileInput,
-                status = _profileStats.Status,
+                ok = profile.Ok,
+                isPrivate = profile.IsPrivate,
+                errorMessage = profile.ErrorMessage,
+                profileInput = profile.ProfileInput,
+                status = profile.Status,
                 profile = new
                 {
-                    persona = _profileStats.Persona,
-                    avatar = _profileStats.Avatar
+                    persona = profile.Persona,
+                    avatar = profile.Avatar
                 },
                 summary = new
                 {
-                    totalGames = _profileStats.TotalGames,
-                    totalMinutes = _profileStats.TotalMinutes,
-                    recent2WeeksMinutes = _profileStats.Recent2WeeksMinutes
+                    totalGames = profile.TotalGames,
+                    totalMinutes = profile.TotalMinutes,
+                    recent2WeeksMinutes = profile.Recent2WeeksMinutes
                 },
-                games = _profileStats.Games.Select(game => new
+                games = profile.Games.Select(game => new
                 {
                     appId = game.AppId,
                     name = game.Name,
