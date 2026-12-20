@@ -2,3 +2,11 @@ bin/
 obj/
 *.user
 *.suo
+ASF/config/
+ASF/logs/
+ASF/cache/
+ASF/log.txt
+asf-settings.json
+asf-settings.lock
+steam-activity.json
+asf-launch/
