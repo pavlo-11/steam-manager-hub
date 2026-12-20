@@ -280,7 +280,7 @@ namespace SamModernScheduler1111
 
     public partial class MainWindow : Window
     {
-        private const string AppVersion = "2.0.2-webui";
+        private const string AppVersion = "1.0.0-beta.4";
         private static readonly HttpClient _http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
 
         [DllImport("kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)]
