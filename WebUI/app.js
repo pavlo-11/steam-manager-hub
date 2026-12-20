@@ -33,21 +33,45 @@
       bulkDisclaimer: 'В отдельных играх могут действовать собственные системы защиты, серверные проверки и правила разработчиков. Также сторонние сервисы статистики достижений могут ограничивать участие в рейтингах.\n\nИспользуйте функцию осознанно. SAM не гарантирует отсутствие санкций со стороны Valve или разработчиков игр.',
       bulkNotificationTip: 'Рекомендация: отключите уведомления о получении достижений в Steam перед массовой обработкой.',
       bulkNotificationHowTo: 'Как это сделать',
-      asfTitle: 'Центр активности',
+      asfTitle: 'Фарм карточек',
+      farmSettings: 'Настройки ASF',
+      farmClose: 'Закрыть',
+      farmDiagnostics: 'Диагностика ASF',
+      farmOpenDiagnostics: 'Открыть диагностику',
+      farmStart: 'Начать фарминг',
+      farmCancel: 'Отмена',
+      farmRetry: 'Повторить',
+      farmSetup: 'Настроить бота',
+      farmSignIn: 'Подтвердить вход',
+      farmSteamOffline: 'Steam не подключён',
+      farmAsfOff: 'ASF выключен',
+      farmAsfStarting: 'ASF запускается…',
+      farmAsfReady: 'ASF готов к работе',
+      farmAsfChecking: 'Проверяем состояние ASF…',
+      farmAsfError: 'Не удалось выполнить действие ASF',
+      farmAsfUnavailable: 'Нет связи с ASF',
+      farmSteamRequired: 'Откройте Steam и войдите в аккаунт',
+      farmSavingRequired: 'Сохраните изменения в настройках ASF',
+      farmSetupRequired: 'Требуется настройка бота ASF',
+      farmAuthRequired: 'ASF подключён · подтвердите вход в Steam',
+      farmSigningIn: 'ASF подключается к Steam…',
+      farmWorking: 'Команда выполняется…',
+      farmConfirmSwitch: 'Подтвердите переключение',
+      farmHoursShort: '{0} ч.',
+      farmEstimateShort: '~{0} мин.',
+      farmEstimateHours: '~{0} ч. {1} мин.',
       farmCardsLeft: 'Осталось карточек',
       farmElapsed: 'Время фарма',
       farmSinceObserved: 'С момента обнаружения в SAM',
       farmActiveGames: 'Игр в процессе',
       farmEstimate: 'До конца очереди',
       farmEstimateHint: 'Оценка ASF',
-      farmCurrent: 'Текущая активность',
       farmQueue: 'Очередь игр',
       farmAll: 'Все',
       farmInProgress: 'В процессе',
       farmWaiting: 'В ожидании',
       farmUnavailable: 'Данные очереди пока недоступны. Проверьте подключение бота к Steam.',
       farmNoGames: 'В этой категории нет игр.',
-      farmNoCurrent: 'Сейчас ASF не фармит игры.',
       farmConnected: 'Steam подключён',
       farmActive: 'Фарм активен',
       farmPaused: 'На паузе',
@@ -343,21 +367,45 @@
       bulkDisclaimer: 'Some games may have their own protection systems, server checks, and developer rules. Third-party achievement statistics services may also restrict leaderboard participation.\n\nUse this feature with care. SAM cannot guarantee that Valve or game developers will not impose sanctions.',
       bulkNotificationTip: 'Recommendation: turn off Steam achievement notifications before bulk processing.',
       bulkNotificationHowTo: 'How to do this',
-      asfTitle: 'Activity Center',
+      asfTitle: 'Card Farming',
+      farmSettings: 'ASF settings',
+      farmClose: 'Close',
+      farmDiagnostics: 'ASF diagnostics',
+      farmOpenDiagnostics: 'Open diagnostics',
+      farmStart: 'Start farming',
+      farmCancel: 'Cancel',
+      farmRetry: 'Retry',
+      farmSetup: 'Set up bot',
+      farmSignIn: 'Confirm sign-in',
+      farmSteamOffline: 'Steam disconnected',
+      farmAsfOff: 'ASF is off',
+      farmAsfStarting: 'Starting ASF…',
+      farmAsfReady: 'ASF is ready',
+      farmAsfChecking: 'Checking ASF status…',
+      farmAsfError: 'ASF could not complete the action',
+      farmAsfUnavailable: 'Cannot reach ASF',
+      farmSteamRequired: 'Open Steam and sign in',
+      farmSavingRequired: 'Save your ASF settings',
+      farmSetupRequired: 'ASF bot setup required',
+      farmAuthRequired: 'ASF connected · confirm Steam sign-in',
+      farmSigningIn: 'ASF is connecting to Steam…',
+      farmWorking: 'Running command…',
+      farmConfirmSwitch: 'Confirm the switch',
+      farmHoursShort: '{0} h',
+      farmEstimateShort: '~{0} min',
+      farmEstimateHours: '~{0} h {1} min',
       farmCardsLeft: 'Cards remaining',
       farmElapsed: 'Farming time',
       farmSinceObserved: 'Since detected in SAM',
       farmActiveGames: 'Games in progress',
       farmEstimate: 'Estimated time left',
       farmEstimateHint: 'ASF estimate',
-      farmCurrent: 'Current activity',
       farmQueue: 'Game queue',
       farmAll: 'All',
       farmInProgress: 'In progress',
       farmWaiting: 'Waiting',
       farmUnavailable: 'Queue data is unavailable. Check the bot’s Steam connection.',
       farmNoGames: 'No games in this category.',
-      farmNoCurrent: 'ASF is not farming any games right now.',
       farmConnected: 'Steam connected',
       farmActive: 'Farming',
       farmPaused: 'Paused',
@@ -1638,6 +1686,7 @@
     asfStatusText = text;
     $('asf-status').dataset.tone = tone;
     renderAsfStatus();
+    renderFarmToolbar();
   }
   function renderAsfStatus() {
     $('asf-status').textContent = asfStatusText.split('\n').map(localizeBackendText).join('\n');
@@ -1716,11 +1765,11 @@
     $('farm-active-count').textContent = prompt?.Steam === 'Connected' &&
       Array.isArray(prompt.CurrentGamesFarming) && prompt.CurrentGamesFarming.every(game => game?.AppID > 0)
       ? number(active.size) : '—';
-    $('farm-estimate').textContent = queueKnown && Number.isFinite(prompt.EstimatedFarmSeconds)
-      ? farmDuration(prompt.EstimatedFarmSeconds) : '—';
-    $('farm-current-state').textContent = farming ? dict.farmActive : prompt?.Farm === 'Paused' ? dict.farmPaused
-      : prompt?.Steam === 'Connected' ? dict.farmConnected : '—';
-    $('farm-current-state').dataset.farming = String(farming);
+    const minutes = queueKnown && Number.isFinite(prompt.EstimatedFarmSeconds)
+      ? Math.ceil(prompt.EstimatedFarmSeconds / 60) : null;
+    $('farm-estimate').textContent = minutes === null ? '—' : minutes < 60
+      ? dict.farmEstimateShort.replace('{0}', number(minutes))
+      : dict.farmEstimateHours.replace('{0}', number(Math.floor(minutes / 60))).replace('{1}', number(minutes % 60));
     renderFarmClock();
 
     function renderGames(id, games, empty) {
@@ -1751,14 +1800,13 @@
         const name = document.createElement('strong');
         name.textContent = game.GameName || 'AppID ' + game.AppID;
         const stats = document.createElement('small');
-        stats.textContent = Number.isInteger(game.CardsRemaining)
+        const cards = Number.isInteger(game.CardsRemaining)
           ? dict.farmCardsCount.replace('{0}', number(game.CardsRemaining)) : '';
+        const hours = Number.isFinite(game.HoursPlayed)
+          ? dict.farmHoursShort.replace('{0}', number(Math.round(game.HoursPlayed * 10) / 10)) : '';
+        stats.textContent = [cards, hours].filter(Boolean).join(' · ');
+        if (hours) stats.title = dict.farmPlaytime.replace('{0}', number(Math.round(game.HoursPlayed * 10) / 10));
         copy.append(name, stats);
-        if (Number.isFinite(game.HoursPlayed)) {
-          const hours = document.createElement('small');
-          hours.textContent = dict.farmPlaytime.replace('{0}', number(Math.round(game.HoursPlayed * 10) / 10));
-          copy.append(hours);
-        }
         const phase = document.createElement('span');
         phase.className = 'farm-game-phase';
         phase.dataset.farming = String(active.has(game.AppID));
@@ -1771,8 +1819,6 @@
     const shown = [...queue.values()].filter(game => farmFilter === 'all' ||
       active.has(game.AppID) === (farmFilter === 'active'));
     $('farm-queue-count').textContent = queueKnown ? dict.farmGamesCount.replace('{0}', number(shown.length)) : '';
-    renderGames('farm-current-games', [...active.values()],
-      prompt?.Steam === 'Connected' && !farming ? dict.farmNoCurrent : dict.farmUnavailable);
     renderGames('farm-queue', shown, queueKnown ? dict.farmNoGames : dict.farmUnavailable);
   }
 
@@ -1889,9 +1935,10 @@
     cancel.textContent = kind === 'preparing'
       ? (english ? 'Cancel start' : 'Отменить запуск')
       : (english ? 'Cancel wait' : 'Отменить ожидание');
+    renderFarmToolbar();
   }
 
-  $('steam-activity-cancel').onclick = () => {
+  function cancelSteamWait() {
     const current = steamActivity?.view;
     if (!current || !steamActivity.canCancel || asfBusy || steamWaitCancellation ||
         Date.now() - current.Observed > 12000) return;
@@ -1899,7 +1946,10 @@
     if (Number.isFinite(current.FarmWaitSince)) requestAsf('asfCancelWait', { since: String(current.FarmWaitSince) });
     else if (current.Kind === 'toSam') send('cancelSteamWait');
     renderSteamActivity();
-  };
+    renderFarmToolbar();
+  }
+  $('steam-activity-cancel').onclick = cancelSteamWait;
+  $('farm-cancel').onclick = cancelSteamWait;
   function updateElapsedStatus() {
     renderSteamActivity();
     renderAsfLiveStatus();
@@ -1908,6 +1958,7 @@
       farmObservedAt = null;
       renderFarmDashboard();
     } else renderFarmClock();
+    renderFarmToolbar();
     const now = Date.now();
     window.setTimeout(updateElapsedStatus, Math.max(25, 1000 - (now % 1000)));
   }
@@ -1918,10 +1969,110 @@
     return view?.Account === asfAccount && Number.isFinite(view.FarmWaitSince);
   }
 
+  function renderFarmToolbar() {
+    const dict = currentDict();
+    const account = state.shell.steamId || '';
+    const data = farmDashboardSnapshot?.key === account && Date.now() - farmDashboardSnapshot.received <= 12000
+      ? farmDashboardSnapshot : null;
+    const prompt = data?.snapshot;
+    const view = steamActivity?.view.Account === account && Date.now() - steamActivity.view.Observed <= 12000
+      ? steamActivity.view : null;
+    const progress = data?.launchProgress;
+    const ipcReady = prompt?.Ipc ? prompt.Available : progress?.IpcReady || prompt?.Available;
+    const queuedLaunch = 'Команда принята. Запускаем ASF.';
+    const launching = progress?.IsPending || asfStatusText === queuedLaunch || (!ipcReady && data?.launch === queuedLaunch);
+    const processOff = data?.process === 'ASF не запущен' || /^ASF завершён \(/.test(data?.process || '');
+    const processRunning = ['ASF запущен из SAM', 'ASF уже запущен'].includes(data?.process);
+    const failedLaunch = /^(ASF завершён \(PID \d+, код (?!0\))|Запуск ASF не подтверждён|Для запуска из SAM)/.test(data?.launch || '');
+    const waiting = view && (['toSam', 'toAsf', 'occupied', 'preparing'].includes(view.Kind) ||
+      Number.isFinite(view.FarmWaitSince));
+    const auth = Boolean(asfPrompt?.Type > 0 || asfPrompt?.ContinueAvailable);
+    const error = $('asf-status').dataset.tone === 'error';
+    const connected = prompt?.Steam === 'Connected';
+    let status = dict.farmAsfChecking;
+    let detail = '';
+    let tone = '';
+    let action = '';
+    let canStop = false;
+    let retryLaunch = false;
+
+    if (waiting) {
+      status = $('steam-activity').textContent;
+      detail = $('steam-activity-detail').textContent;
+      if (steamActivity.canCancel) action = 'cancel';
+      tone = 'pending';
+    } else if (asfSwitchPending || asfBusy) {
+      status = asfSwitchPending ? dict.farmConfirmSwitch
+        : asfPendingCommand === 'asfStartProcess' ? dict.farmAsfStarting
+        : asfPendingCommand === 'asfLoad' ? dict.farmAsfChecking : dict.farmWorking;
+      tone = 'pending';
+    } else if (asfDirty) {
+      status = dict.farmSavingRequired;
+      action = 'setup';
+    } else if (auth) {
+      status = dict.farmAuthRequired;
+      action = 'auth';
+      tone = 'pending';
+    } else if (launching) {
+      status = dict.farmAsfStarting;
+      tone = 'pending';
+    } else if (error || (failedLaunch && !ipcReady) || (data && !ipcReady && !processOff && (asfBoundBot || !processRunning)) ||
+        ['error', 'offline', 'lost'].includes(view?.Kind)) {
+      status = error || failedLaunch ? dict.farmAsfError
+        : view?.Kind === 'offline' ? $('steam-activity').textContent : dict.farmAsfUnavailable;
+      action = 'retry';
+      retryLaunch = Boolean(processOff && !ipcReady && view?.Kind !== 'offline');
+      tone = 'error';
+    } else if ((ipcReady || processRunning) && (!account || !asfCanControl)) {
+      status = account ? dict.farmSetupRequired : dict.farmSteamRequired;
+      if (account) action = 'setup';
+    } else if (connected && prompt.Farm === 'Farming') {
+      status = dict.farmActive;
+      action = 'pause';
+      canStop = true;
+      tone = 'active';
+    } else if (connected && prompt.Farm === 'Paused') {
+      status = dict.farmPaused;
+      action = 'resume';
+      canStop = true;
+    } else if (processOff && !ipcReady) {
+      status = dict.farmAsfOff;
+      action = 'process';
+    } else if (ipcReady && asfPrompt && (asfPrompt.CanStart || (connected && prompt.Farm === 'Idle'))) {
+      status = dict.farmAsfReady;
+      action = 'start';
+    } else if (ipcReady && prompt?.KeepRunning === true && !connected) {
+      status = dict.farmSigningIn;
+      tone = 'pending';
+    }
+
+    const headline = $('farm-status');
+    if (headline.textContent !== status) headline.textContent = status;
+    headline.dataset.tone = tone;
+    const explanation = $('farm-status-detail');
+    if (explanation.textContent !== detail) explanation.textContent = detail;
+    explanation.hidden = !detail;
+    const steamStatus = $('farm-steam-status');
+    const steamLabel = state.shell.steamConnected ? dict.farmConnected : dict.farmSteamOffline;
+    if (steamStatus.textContent !== steamLabel) steamStatus.textContent = steamLabel;
+    steamStatus.dataset.connected = String(Boolean(state.shell.steamConnected));
+    $('asf-start-process').hidden = action !== 'process';
+    $('farm-cancel').hidden = action !== 'cancel';
+    $('farm-cancel').disabled = asfBusy || steamWaitCancellation;
+    $('farm-setup').hidden = action !== 'setup' && action !== 'auth';
+    $('farm-setup').textContent = action === 'auth' ? dict.farmSignIn : dict.farmSetup;
+    $('farm-retry').hidden = action !== 'retry';
+    $('farm-retry').dataset.launch = String(retryLaunch);
+    $('farm-open-diagnostics').hidden = action !== 'retry';
+    $('asf-actions').querySelectorAll('[data-asf-action]').forEach(button => {
+      button.hidden = button.dataset.asfAction !== action && !(canStop && button.dataset.asfAction === 'stop');
+    });
+  }
+
   function updateAsfButtons() {
     renderAsfPrompt();
     $('asf-form').querySelectorAll('input, button').forEach(el => { el.disabled = asfBusy; });
-    document.querySelectorAll('#view-asf .asf-create-bot input, #view-asf .asf-create-bot select, #view-asf .asf-create-bot button').forEach(el => { el.disabled = asfBusy; });
+    $('asf-create-fields').querySelectorAll('input, button').forEach(el => { el.disabled = asfBusy; });
     $('asf-save-simple').disabled = asfBusy;
     $('asf-check').disabled = asfBusy || asfDirty;
     const launchProgress = asfLiveSnapshot?.launchProgress;
@@ -1936,18 +2087,12 @@
       const available = asfPrompt?.Available && (action === 'start'
         ? asfPrompt.CanStart || (connected && asfPrompt.Farm !== 'Farming')
         : action === 'stop' || (connected && (action === 'resume' ? asfPrompt.Farm === 'Paused' : asfPrompt.Farm !== 'Paused')));
-      if (action === 'start') {
-        const english = document.documentElement.lang === 'en';
-        el.textContent = farmStartPending()
-          ? (english ? 'Starting farming…' : 'Запуск фарма…')
-          : connected ? (english ? 'Start farming' : 'Запустить фарм')
-          : currentDict().asfBotStart;
-      }
       el.title = !asfCanControl ? (document.documentElement.lang === 'en' ? 'Configure and bind an ASF bot first.' : 'Сначала настройте и привяжите бота ASF.')
         : !available ? (document.documentElement.lang === 'en' ? 'The bot is not ready for this action. Check the ASF and Steam status.' : 'Бот пока не готов к этому действию. Проверьте состояние ASF и Steam.') : '';
       el.disabled = asfBusy || asfSwitchPending || !asfCanControl || !available ||
         ((action === 'start' || action === 'resume') && farmStartPending());
     });
+    renderFarmToolbar();
   }
   function requestAsf(command, data = {}) {
     if (asfBusy || asfSwitchPending || (command === 'asfControl' &&
@@ -2007,6 +2152,29 @@
     showAsfStatus('Сохраните изменения перед проверкой и запуском.');
   });
   $('asf-check').onclick = () => send('asfCheck');
+  function showFarmSettings(open) {
+    const panel = $('asf-settings-panel');
+    const gear = $('asf-settings-toggle');
+    panel.hidden = !open;
+    gear.setAttribute('aria-expanded', String(open));
+    if (open) $('farm-settings-title').focus();
+    else gear.focus();
+  }
+  $('asf-settings-toggle').onclick = () => showFarmSettings($('asf-settings-panel').hidden);
+  $('asf-settings-close').onclick = () => showFarmSettings(false);
+  $('farm-setup').onclick = () => showFarmSettings(true);
+  $('farm-open-diagnostics').onclick = () => {
+    $('farm-diagnostics').open = true;
+    $('farm-diagnostics').querySelector('summary').focus();
+  };
+  $('farm-retry').onclick = () => {
+    if (asfBusy || asfSwitchPending || asfDirty) return;
+    if ($('farm-retry').dataset.launch === 'true') requestAsf('asfStartProcess');
+    else {
+      showAsfStatus(asfStatusText);
+      send('asfCheck');
+    }
+  };
   $('asf-create-bot').onclick = async () => {
     if (asfBusy) return;
     if (asfDirty) { toast('warn', document.documentElement.lang === 'en' ? 'Save ASF settings first.' : 'Сначала сохраните настройки ASF.'); return; }
@@ -2064,7 +2232,10 @@
   $('asf-submit-input').onclick = () => sendAsfInput($('asf-input-value').value.trim());
   $('asf-device-confirm').onclick = () => sendAsfInput('Y');
   $('asf-device-code').onclick = () => sendAsfInput('N');
-  $('asf-auth-continue').onclick = () => document.querySelector('[data-asf-action="start"]').click();
+  $('asf-auth-continue').onclick = () => {
+    if (asfCanControl && asfPrompt?.Available && asfPrompt.CanStart && asfPrompt.ContinueAvailable)
+      requestAsf('asfControl', { account: asfAccount, action: 'start' });
+  };
   setInterval(() => send('asfAuthStatus'), 2000);
   window.addEventListener('focus', () => { if (state.shell.isGameMode) send('asfAuthStatus'); });
   $('asf-browse').onclick = () => { if (!asfBusy) send('asfBrowse'); };
@@ -2388,7 +2559,8 @@
           }
           asfPendingCommand = '';
           updateAsfButtons();
-          showAsfStatus(error || (status || '').split(' | ').join('\n'), error ? 'error' : 'normal');
+          const failed = error || /^(Команда не подтверждена|Не удалось|Steam ограничил|Во время запуска ASF записал ошибку|ASF не вернул|Steam ID подключённого бота не совпадает|SAM не подтвердил|Подключение бота не подтверждено|Steam всё ещё отслеживает|Аккаунт занят)/.test(status || '');
+          showAsfStatus(error || (status || '').split(' | ').join('\n'), failed ? 'error' : 'normal');
           send('asfAuthStatus');
           break;
         }
@@ -2421,6 +2593,7 @@
           }
           renderShell();
           if (!d.isGameMode) renderAsfAccount();
+          renderFarmToolbar();
           break;
         }
         case 'library':

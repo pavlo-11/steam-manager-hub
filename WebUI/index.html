@@ -467,48 +467,52 @@
 
 					<!-- SETTINGS -->
 					<section class="view asf-view" id="view-asf">
-  <header class="asf-header">
-    <div><p class="asf-eyebrow">SAM · ASF</p><h1 data-i18n="asfTitle">Фарм карточек</h1>
-      <p data-i18n="asfIntro">Один аккаунт Steam, привязанный к SAM.</p></div>
-    <div class="asf-header-actions">
-      <button class="btn-success" id="asf-start-process" type="button" data-i18n="asfStartProcess">Запустить ASF</button>
-      <button class="btn-outline" id="asf-check" type="button" data-i18n="asfCheck">Обновить статус</button>
+  <header class="card asf-toolbar">
+    <div class="asf-toolbar-heading">
+      <h1 data-i18n="asfTitle">Фарм карточек</h1>
+      <button class="btn-outline asf-gear" id="asf-settings-toggle" type="button"
+        aria-controls="asf-settings-panel" aria-expanded="false" aria-label="Настройки ASF" data-i18n-label="farmSettings">⚙</button>
+    </div>
+    <div class="asf-toolbar-body">
+      <div class="asf-account-card">
+        <div class="asf-account-icon" aria-hidden="true"><img id="asf-account-avatar" alt="" hidden><span id="asf-account-initial">S</span></div>
+        <div class="asf-account-copy">
+          <strong id="asf-account">—</strong>
+          <span id="farm-steam-status">—</span>
+        </div>
+      </div>
+      <div class="asf-toolbar-control">
+        <div class="asf-toolbar-status" role="status">
+          <strong id="farm-status">—</strong>
+          <small id="farm-status-detail" hidden></small>
+        </div>
+        <div id="asf-actions" class="asf-action-grid">
+          <button class="btn-success" id="asf-start-process" type="button" hidden data-i18n="asfStartProcess">Запустить ASF</button>
+          <button class="btn-success" type="button" data-asf-action="start" hidden disabled data-i18n="farmStart">Начать фарминг</button>
+          <button class="btn-success" type="button" data-asf-action="resume" hidden disabled data-i18n="asfBotResume">Продолжить фарм</button>
+          <button class="btn-outline" type="button" data-asf-action="pause" hidden disabled data-i18n="asfBotPause">Пауза</button>
+          <button class="btn-outline farm-stop" type="button" data-asf-action="stop" hidden disabled data-i18n="asfBotStop">Остановить бота</button>
+          <button class="btn-outline" id="farm-cancel" type="button" hidden data-i18n="farmCancel">Отмена</button>
+          <button class="btn-outline" id="farm-setup" type="button" hidden></button>
+          <button class="btn-success" id="farm-retry" type="button" hidden data-i18n="farmRetry">Повторить</button>
+          <button class="btn-outline" id="farm-open-diagnostics" type="button" hidden
+            aria-controls="farm-diagnostics" data-i18n="farmOpenDiagnostics">Открыть диагностику</button>
+        </div>
+      </div>
     </div>
   </header>
-  <div class="asf-account-card card">
-    <div class="asf-account-icon" aria-hidden="true"><img id="asf-account-avatar" alt="" hidden><span id="asf-account-initial">S</span></div>
-    <div class="asf-account-copy"><span data-i18n="asfAccountLabel">Аккаунт SAM</span><strong id="asf-account">—</strong></div>
-    <span class="badge blue" id="asf-bot-state">ASF</span>
-  </div>
-  <p id="asf-status" class="asf-status card" role="status" aria-live="polite"></p>
-  <p id="asf-launch-status" class="asf-status card" role="status" hidden></p>
-  <section class="asf-overview" aria-label="ASF">
-    <div class="card asf-metric"><span data-i18n="farmCardsLeft">Осталось карточек</span><strong id="farm-cards-left">—</strong><small id="farm-game-count"></small></div>
-    <div class="card asf-metric"><span data-i18n="farmElapsed">Время фарма</span><strong id="farm-elapsed">—</strong><small data-i18n="farmSinceObserved">С момента обнаружения в SAM</small></div>
-    <div class="card asf-metric"><span data-i18n="farmActiveGames">Игр в процессе</span><strong id="farm-active-count">—</strong></div>
-    <div class="card asf-metric"><span data-i18n="farmEstimate">До конца очереди</span><strong id="farm-estimate">—</strong><small data-i18n="farmEstimateHint">Оценка ASF</small></div>
-  </section>
-  <section class="card asf-panel asf-current">
-    <div class="asf-panel-heading"><h2 data-i18n="farmCurrent">Текущая активность</h2><span class="badge" id="farm-current-state">—</span></div>
-    <div id="farm-current-games" class="farm-game-list"></div>
-    <div id="asf-actions" class="asf-action-grid">
-      <button class="btn-success" type="button" data-asf-action="start" disabled data-i18n="asfBotStart">Запустить бота</button>
-      <button class="btn-outline" type="button" data-asf-action="resume" disabled data-i18n="asfBotResume">Продолжить фарм</button>
-      <button class="btn-outline" type="button" data-asf-action="pause" disabled data-i18n="asfBotPause">Пауза</button>
-      <button class="btn-outline farm-stop" type="button" data-asf-action="stop" disabled data-i18n="asfBotStop">Остановить бота</button>
+  <details class="card farm-diagnostics" id="farm-diagnostics">
+    <summary data-i18n="farmDiagnostics">Диагностика ASF</summary>
+    <p id="asf-status" class="asf-status"></p>
+    <p id="asf-launch-status" class="asf-status" hidden></p>
+    <button class="btn-outline" id="asf-check" type="button" data-i18n="asfCheck">Обновить статус</button>
+  </details>
+  <section class="card asf-panel" id="asf-settings-panel" hidden aria-labelledby="farm-settings-title">
+    <div class="asf-panel-heading">
+      <h2 id="farm-settings-title" data-i18n="farmSettings" tabindex="-1">Настройки ASF</h2>
+      <span class="badge blue" id="asf-bot-state">ASF</span>
+      <button class="btn-outline" id="asf-settings-close" type="button" data-i18n="farmClose">Закрыть</button>
     </div>
-  </section>
-  <section class="card asf-panel">
-    <div class="asf-panel-heading"><h2 data-i18n="farmQueue">Очередь игр</h2><span id="farm-queue-count"></span></div>
-    <div id="farm-filters" class="farm-filters">
-      <button class="btn-outline" type="button" data-farm-filter="all" aria-pressed="true" data-i18n="farmAll">Все</button>
-      <button class="btn-outline" type="button" data-farm-filter="active" aria-pressed="false" data-i18n="farmInProgress">В процессе</button>
-      <button class="btn-outline" type="button" data-farm-filter="pending" aria-pressed="false" data-i18n="farmWaiting">В ожидании</button>
-    </div>
-    <div id="farm-queue" class="farm-game-list"></div>
-  </section>
-  <section class="card asf-panel" id="asf-bot-setup">
-    <div class="asf-panel-heading"><div><p class="asf-eyebrow" data-i18n="asfAccountHeading">Аккаунт</p><h2 data-i18n="asfBotSetup">Привязка бота</h2></div></div>
     <label class="field-group asf-name-field"><span data-i18n="asfBotLabel">Имя бота ASF</span><input id="asf-bot" class="text-input" type="text" required /></label>
     <div class="asf-create-fields" id="asf-create-fields">
       <label class="field-group"><span data-i18n="asfSteamLogin">Логин Steam</span><input id="asf-steam-login" class="text-input" type="text" autocomplete="username" /></label>
@@ -528,8 +532,7 @@
       </div>
       <button class="btn-success" id="asf-auth-continue" type="button" hidden></button>
     </div>
-  </section>
-  <details class="asf-technical card">
+  <details class="asf-technical">
     <summary data-i18n="asfTechnical">Дополнительные настройки ASF</summary>
     <form id="asf-form" class="asf-settings-fields">
       <input id="asf-enabled" type="checkbox" checked hidden />
@@ -541,6 +544,22 @@
       <button class="btn-outline" id="asf-advanced" type="button" data-i18n="asfAdvanced">Привязки и восстановление</button>
     </form>
   </details>
+  </section>
+  <section class="asf-overview" aria-label="ASF">
+    <div class="card asf-metric"><span data-i18n="farmCardsLeft">Осталось карточек</span><strong id="farm-cards-left">—</strong><small id="farm-game-count"></small></div>
+    <div class="card asf-metric"><span data-i18n="farmElapsed">Время фарма</span><strong id="farm-elapsed">—</strong><small data-i18n="farmSinceObserved">С момента обнаружения в SAM</small></div>
+    <div class="card asf-metric"><span data-i18n="farmActiveGames">Игр в процессе</span><strong id="farm-active-count">—</strong></div>
+    <div class="card asf-metric"><span data-i18n="farmEstimate">До конца очереди</span><strong id="farm-estimate">—</strong><small data-i18n="farmEstimateHint">Оценка ASF</small></div>
+  </section>
+  <section class="card asf-panel farm-queue-panel">
+    <div class="asf-panel-heading"><h2 data-i18n="farmQueue">Очередь игр</h2><span id="farm-queue-count"></span></div>
+    <div id="farm-filters" class="farm-filters">
+      <button class="btn-outline" type="button" data-farm-filter="all" aria-pressed="true" data-i18n="farmAll">Все</button>
+      <button class="btn-outline" type="button" data-farm-filter="active" aria-pressed="false" data-i18n="farmInProgress">В процессе</button>
+      <button class="btn-outline" type="button" data-farm-filter="pending" aria-pressed="false" data-i18n="farmWaiting">В ожидании</button>
+    </div>
+    <div id="farm-queue" class="farm-game-list"></div>
+  </section>
 </section><section class="view" id="view-settings">
 						<div class="page-head">
 							<div class="page-head-title">
