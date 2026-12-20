@@ -46,7 +46,10 @@
 						<span data-i18n="navAchievements">Достижения</span>
 						<em class="nav-badge accent" id="nav-ach-badge" hidden="">0</em>
 					</button>
-					<button class="nav-btn" type="button" data-page="asf" id="nav-btn-asf">Фарм карточек</button>
+					<button class="nav-btn" type="button" data-page="asf" id="nav-btn-asf">
+						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="m12 8 3 4-3 4-3-4z"/></svg>
+						<span data-i18n="navAsf">Фарм карточек</span>
+					</button>
 					<button class="nav-btn" type="button" data-page="chains" id="nav-btn-chains">
 						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
 							<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
@@ -87,7 +90,7 @@
 						</button>
 					</nav>
 				</div>
-				<div class="sidebar-resize-handle" id="sidebar-resize-handle" role="separator" aria-orientation="vertical" aria-label="Изменить ширину бокового меню" tabindex="0"></div>
+				<div class="sidebar-resize-handle" id="sidebar-resize-handle" role="separator" aria-orientation="vertical" aria-label="Изменить ширину бокового меню" data-i18n-label="sidebarResize" tabindex="0"></div>
 			</aside>
 
 			<div class="workspace">
@@ -216,6 +219,7 @@
 
 					<!-- ACHIEVEMENTS -->
 					<section class="view achievements-view" id="view-achievements">
+                        <p id="game-access-note" class="stats-profile-status" role="status" hidden></p>
 						<div id="ach-hub-state" class="card empty-state large" hidden="">
 							<h2 data-i18n="achPickTitle">Игра не выбрана</h2>
 							<p data-i18n="achPickDesc">Откройте нужную игру из библиотеки — для неё откроется окно достижений.</p>
@@ -262,9 +266,9 @@
 								</div>
 
 							<div class="schema-warn card" id="ach-schema-warn" hidden="">
-								<strong data-i18n="schemaWarnTitle">Файл схемы достижений не найден</strong>
+								<strong data-i18n="schemaWarnTitle">Схема достижений пока не загружена</strong>
 								<p id="ach-schema-path"></p>
-								<small data-i18n="schemaWarnDesc">Запустите игру один раз в Steam, чтобы скачать схему UserGameStatsSchema.</small>
+								<small data-i18n="schemaWarnDesc">SAM запрашивает схему у Steam. Запускать игру вручную не требуется.</small>
 							</div>
 
 							<div class="scheduler-guide card ach-panel">
@@ -446,7 +450,7 @@
 									<button class="btn-primary" id="btn-add-chain-empty" type="button" data-i18n="btnPickJson">+ Выбрать JSON-планы</button>
 								</div>
 							</div>
-							<div class="scheduler-resize-handle" id="scheduler-resize-handle" role="separator" aria-orientation="vertical" aria-label="Изменить ширину боковой панели" tabindex="0"></div>
+							<div class="scheduler-resize-handle" id="scheduler-resize-handle" role="separator" aria-orientation="vertical" aria-label="Изменить ширину боковой панели" data-i18n-label="schedulerResize" tabindex="0"></div>
 							<div id="scheduler-side" class="scheduler-side">
 								<div class="card scheduler-side-card">
 									<div class="row-between"><h3 data-i18n="schedulerSavedTitle">Сохранённые расписания</h3><button class="icon-btn" id="btn-retry-failed" title="Повторить ошибку" data-i18n-title="schedulerRetry">↻</button></div>
@@ -472,14 +476,14 @@
     </div>
   </header>
   <div class="asf-account-card card">
-    <div class="asf-account-icon" aria-hidden="true">S</div>
+    <div class="asf-account-icon" aria-hidden="true"><img id="asf-account-avatar" alt="" hidden><span id="asf-account-initial">S</span></div>
     <div class="asf-account-copy"><span data-i18n="asfAccountLabel">Аккаунт SAM</span><strong id="asf-account">—</strong></div>
     <span class="badge blue" id="asf-bot-state">ASF</span>
   </div>
   <p id="asf-status" class="asf-status card" role="status" aria-live="polite"></p>
   <p id="asf-launch-status" class="asf-status card" role="status" hidden></p>
   <section class="card asf-panel">
-    <div class="asf-panel-heading"><div><p class="asf-eyebrow">АККАУНТ</p><h2 data-i18n="asfBotSetup">Привязка бота</h2></div></div>
+    <div class="asf-panel-heading"><div><p class="asf-eyebrow" data-i18n="asfAccountHeading">Аккаунт</p><h2 data-i18n="asfBotSetup">Привязка бота</h2></div></div>
     <label class="field-group asf-name-field"><span data-i18n="asfBotLabel">Имя бота ASF</span><input id="asf-bot" class="text-input" type="text" required /></label>
     <div class="asf-create-fields" id="asf-create-fields">
       <label class="field-group"><span data-i18n="asfSteamLogin">Логин Steam</span><input id="asf-steam-login" class="text-input" type="text" autocomplete="username" /></label>
@@ -501,7 +505,7 @@
     </div>
   </section>
   <section class="card asf-panel">
-    <div class="asf-panel-heading"><div><p class="asf-eyebrow">ФАРМ</p><h2 data-i18n="asfFarmTitle">Управление ботом</h2></div></div>
+    <div class="asf-panel-heading"><div><p class="asf-eyebrow" data-i18n="asfFarmHeading">Фарм</p><h2 data-i18n="asfFarmTitle">Управление ботом</h2></div></div>
     <div id="asf-actions" class="asf-action-grid">
       <button class="btn-success" type="button" data-asf-action="start" disabled data-i18n="asfBotStart">Запустить бота</button>
       <button class="btn-outline" type="button" data-asf-action="resume" disabled data-i18n="asfBotResume">Продолжить фарм</button>
@@ -540,7 +544,7 @@
 
 						<div class="settings-grid">
 							<div class="card settings-card span-2">
-								<button type="button" class="btn-outline" data-goto="asf">Фарм карточек · ASF IPC</button>
+								<button type="button" class="btn-outline" data-goto="asf" data-i18n="asfHelpLink">Фарм карточек · ASF IPC</button>
 							</div>
 							<div class="card settings-card span-2">
 								<h3 data-i18n="setThemeTitle">Цветовая тема</h3>
@@ -582,7 +586,7 @@
 								<h3 data-i18n="setLangBehaviorTitle">Язык, поведение и логи</h3>
 								<div class="settings-two-col">
 									<div class="field-group">
-										<label for="set-lang" data-i18n="setLangLabel">Язык интерфейса (при смене — перезапуск окна)</label>
+										<label for="set-lang" data-i18n="setLangLabel">Язык интерфейса</label>
 										<select id="set-lang" class="select-input full">
 											<option value="russian">Русский</option>
 											<option value="english">English</option>
@@ -633,7 +637,7 @@
 								<details class="faq-item">
 									<summary data-i18n="faqQ4">Пишет «Файл схемы не найден» — что делать?</summary>
 									<p data-i18n="faqA4">
-										Зайдите в эту игру в обычном Steam хотя бы один раз, чтобы клиент скачал файл схемы достижений на ваш ПК.
+										SAM запрашивает схему достижений у клиента Steam. Устанавливать или запускать игру вручную не требуется.
 									</p>
 								</details>
 								<details class="faq-item">
@@ -664,7 +668,7 @@
 									<div class="about-meta">
 										<div>
 											<span data-i18n="aboutVer">Версия</span>
-											<strong id="about-ver">2.0.2-webui</strong>
+											<strong id="about-ver">—</strong>
 										</div>
 										<div>
 											<span data-i18n="aboutRender">Рендер</span>

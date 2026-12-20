@@ -712,3 +712,5 @@ kbd { background: var(--inset); border: 1px solid var(--border-hover); border-ra
 .steam-card[data-activity] .steam-activity { color: var(--steam-phase, var(--text-sec)); }
 .steam-activity-cancel { padding: .2rem 0; text-align: left; color: var(--text-sec); background: transparent; border: 0; text-decoration: underline; cursor: pointer; font-size: .72rem; }
 .steam-activity-detail[hidden], .steam-activity-cancel[hidden] { display: none; }
+
+#asf-account-avatar { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }

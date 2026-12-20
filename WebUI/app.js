@@ -56,6 +56,11 @@
       asfCodeType: 'Тип кода', asfSteamGuard: 'Steam Guard', asfTwoFactor: 'Мобильный код 2FA',
       asfCode: 'Код подтверждения', asfSubmitCode: 'Передать код ASF',
       asfCreateConfirm: 'Сохранить конфигурацию нового бота с выключенным автозапуском?',
+      sidebarResize: 'Изменить ширину бокового меню', schedulerResize: 'Изменить ширину боковой панели',
+      navAsf: 'Фарм карточек', asfAccountHeading: 'Аккаунт', asfFarmHeading: 'Фарм', asfHelpLink: 'Фарм карточек · ASF IPC',
+      asfSwitch: 'Переключиться', asfConfirmStopProcess: 'Завершить процесс ASF, запущенный из SAM? Все его боты остановятся.',
+      asfConfirmBotAction: 'Выполнить команду «{action}» для аккаунта {account}?',
+      refreshGameStatsConfirm: 'Получить актуальный статус достижений? При включённой интеграции SAM может остановить привязанного бота ASF.',
       asfSwitchToFarm: 'SAM использует игровую сессию Steam. Для запуска фарма карточек необходимо завершить текущую сессию SAM. Продолжить?',
       asfCloseGameWindows: 'SAM использует игровую сессию Steam. Чтобы начать фарм, SAM закроет окна достижений, которые Steam отслеживает как запущенную игру. Остальные окна останутся открытыми. Продолжить?',
       asfAccountLabel: 'Аккаунт Steam', asfExecutableLabel: 'Исполняемый файл ASF',
@@ -66,6 +71,13 @@
       asfSave: 'Сохранить', asfCheck: 'Проверить подключение',
       asfProcessHelp: '«Запустить ASF» запускает отдельный процесс программы. Кнопка «Запустить» ниже подключает именно Steam-бота. При запуске ASF из SAM его консоль скрыта.',
       asfStartProcess: 'Запустить ASF', asfStopProcess: 'Завершить ASF',
+      asfStageProcess: 'Запуск процесса ASF', asfStageCore: 'Инициализация процесса ASF',
+      asfStageGlobalDatabaseAndServices: 'Инициализация базы данных и сервисов',
+      asfStagePlugins: 'Загрузка плагинов ASF', asfStageWaitingForIpc: 'Ожидание готовности IPC',
+      asfInitialSetupHelp: 'Первоначальная настройка ASF может занять несколько минут. Программа автоматически продолжит работу после завершения инициализации.',
+      asfQueuedCreate: 'Запрос создания бота сохранён в памяти. Он будет передан один раз после готовности IPC; повторно нажимать не нужно.',
+      asfStoppedBeforeIpc: 'ASF завершился до готовности IPC. Данные формы остались на экране.',
+      asfConfirmStopDuringInit: 'IPC ещё не готов. SAM сначала попробует штатно остановить ASF, а если это невозможно — завершит только собственный процесс. Принудительная остановка может прервать запись базы данных. Продолжить?',
       asfBotStart: 'Запустить бота', asfBotResume: 'Продолжить фарм', asfBotPause: 'Пауза',
       asfBotStop: 'Остановить бота', asfAdvanced: 'Привязки и восстановление',
       bulkNotificationStep1: 'В Steam откройте «Настройки» → «Уведомления».',
@@ -137,8 +149,8 @@
       statUnlocked: 'открыто',
       statLocked: 'закрыто',
       statHidden: 'скрытых',
-      schemaWarnTitle: 'Файл схемы достижений не найден',
-      schemaWarnDesc: 'Зайдите в эту игру в Steam хотя бы один раз, чтобы клиент скачал схему.',
+      schemaWarnTitle: 'Схема достижений пока не загружена',
+      schemaWarnDesc: 'SAM запрашивает схему у Steam. Запускать игру вручную не требуется.',
       searchAchPh: 'Поиск достижений (Ctrl+F)...',
       achFilterLocked: 'Закрытые',
       achFilterUnlocked: 'Открытые',
@@ -182,7 +194,10 @@
       schedulerApplySelected: 'Применить к выбранным',
       chainBadge: 'Цепочка',
       gameInstalled: 'Установлена',
-      gameOwned: 'В библиотеке',
+      gameOwned: 'Доступна аккаунту',
+      gameNoAccess: 'Нет действующего права доступа',
+      gameAccountChanged: 'Аккаунт изменился. Откройте игру заново из текущей библиотеки.',
+      gameNoAchievements: 'У этой игры нет достижений.',
       gameCached: 'Кэш',
       hiddenBadge: 'Скрытое',
       hiddenAchievement: 'Скрытое достижение',
@@ -247,7 +262,7 @@
       themePurple: 'Индиго',
       themeWarm: 'Тёплый',
       setLangBehaviorTitle: 'Язык и поведение',
-      setLangLabel: 'Язык интерфейса (при смене — перезапуск окна)',
+      setLangLabel: 'Язык интерфейса',
       setSpoilersTitle: 'Скрывать спойлеры по умолчанию',
       setSpoilersDesc: 'Скрывает названия и описания секретных достижений',
       faqTitle: 'Справка и горячие клавиши',
@@ -260,7 +275,7 @@
       faqQ3: 'Как работают «Цепочки планов»?',
       faqA3: 'Сначала сохраните JSON-планы в нужных играх, затем добавьте их в раздел «Цепочки планов». Программа выполнит их один за другим в заданном порядке.',
       faqQ4: 'Пишет «Файл схемы не найден» — что делать?',
-      faqA4: 'Зайдите в эту игру в обычном Steam хотя бы один раз, чтобы клиент скачал файл схемы достижений на ваш ПК.',
+      faqA4: 'SAM запрашивает схему достижений у клиента Steam. Устанавливать или запускать игру вручную не требуется.',
       faqQ5: 'Есть ли страховка перед полным сбросом?',
       faqA5: 'Перед сбросом автоматически создаётся JSON-бэкап в папке бэкапов. Массовая обработка пишет этапы, результаты и ошибки в файл bulk_processing.log в папке данных SAM.',
       hkTitle: 'Горячие клавиши',
@@ -331,6 +346,11 @@
       asfCodeType: 'Code type', asfSteamGuard: 'Steam Guard', asfTwoFactor: 'Mobile 2FA code',
       asfCode: 'Verification code', asfSubmitCode: 'Send code to ASF',
       asfCreateConfirm: 'Save the new bot configuration with autostart disabled?',
+      sidebarResize: 'Resize sidebar', schedulerResize: 'Resize scheduler panel',
+      navAsf: 'Card farming', asfAccountHeading: 'Account', asfFarmHeading: 'Farming', asfHelpLink: 'Card farming · ASF IPC',
+      asfSwitch: 'Switch', asfConfirmStopProcess: 'Stop the ASF process started by SAM? Its bots will stop.',
+      asfConfirmBotAction: 'Run the command “{action}” for account {account}?',
+      refreshGameStatsConfirm: 'Fetch live achievements? If ASF integration is enabled, SAM may stop the bound bot.',
       asfSwitchToFarm: 'SAM is using a Steam game session. Starting card farming will end that session. Continue?',
       asfCloseGameWindows: 'SAM is using a Steam game session. To start farming, SAM will close the achievement windows that Steam tracks as running games. Other windows will stay open. Continue?',
       asfAccountLabel: 'Steam account', asfExecutableLabel: 'ASF executable',
@@ -341,6 +361,13 @@
       asfSave: 'Save', asfCheck: 'Check connection',
       asfProcessHelp: '“Start ASF” launches the separate ASF process. The “Start” button below connects the Steam bot. ASF’s console is hidden when launched by SAM.',
       asfStartProcess: 'Start ASF', asfStopProcess: 'Stop ASF',
+      asfStageProcess: 'Starting ASF process', asfStageCore: 'Initializing ASF process',
+      asfStageGlobalDatabaseAndServices: 'Initializing database and services',
+      asfStagePlugins: 'Loading ASF plugins', asfStageWaitingForIpc: 'Waiting for IPC to become ready',
+      asfInitialSetupHelp: 'ASF first-time setup may take several minutes. SAM will continue automatically when initialization finishes.',
+      asfQueuedCreate: 'Bot creation is held in memory and will be sent once when IPC is ready. You do not need to click again.',
+      asfStoppedBeforeIpc: 'ASF stopped before IPC became ready. The form entries remain on screen.',
+      asfConfirmStopDuringInit: 'IPC is not ready yet. SAM will try a graceful ASF shutdown first and, if unavailable, stop only its own process. A forced stop may interrupt a database write. Continue?',
       asfBotStart: 'Start bot', asfBotResume: 'Resume farming', asfBotPause: 'Pause',
       asfBotStop: 'Stop bot', asfAdvanced: 'Bindings and recovery',
       bulkNotificationStep1: 'In Steam, open Settings → Notifications.',
@@ -412,8 +439,8 @@
       statUnlocked: 'unlocked',
       statLocked: 'locked',
       statHidden: 'hidden',
-      schemaWarnTitle: 'Achievement schema file not found',
-      schemaWarnDesc: 'Launch this game in Steam at least once so the client downloads its schema.',
+      schemaWarnTitle: 'Achievement schema is not loaded yet',
+      schemaWarnDesc: 'SAM is requesting the schema from Steam. You do not need to launch the game manually.',
       searchAchPh: 'Search achievements (Ctrl+F)...',
       achFilterLocked: 'Locked',
       achFilterUnlocked: 'Unlocked',
@@ -457,7 +484,10 @@
       schedulerApplySelected: 'Apply to selected',
       chainBadge: 'Chain',
       gameInstalled: 'Installed',
-      gameOwned: 'In library',
+      gameOwned: 'Available to this account',
+      gameNoAccess: 'No valid access to this game',
+      gameAccountChanged: 'The account changed. Reopen this game from the current library.',
+      gameNoAchievements: 'This game has no achievements.',
       gameCached: 'Cached',
       hiddenBadge: 'Hidden',
       hiddenAchievement: 'Hidden achievement',
@@ -522,7 +552,7 @@
       themePurple: 'Indigo',
       themeWarm: 'Warm',
       setLangBehaviorTitle: 'Language & Behavior',
-      setLangLabel: 'Interface language (restarts window on change)',
+      setLangLabel: 'Interface language',
       setSpoilersTitle: 'Hide spoilers by default',
       setSpoilersDesc: 'Masks titles and descriptions of hidden achievements',
       faqTitle: 'Help & Hotkeys',
@@ -535,7 +565,7 @@
       faqQ3: 'How do Plan Chains work?',
       faqA3: 'Save JSON plans inside games first, then add them to Plan Chains. They will run sequentially in order.',
       faqQ4: 'It says "Achievement schema file not found" — what now?',
-      faqA4: 'Launch the game in Steam once so the client downloads its achievement schema locally.',
+      faqA4: 'SAM requests the achievement schema from the Steam client. Installing or launching the game manually is not required.',
       faqQ5: 'Is there a backup before a full reset?',
       faqA5: 'A JSON backup is saved before reset. Bulk processing writes its stages, results, and errors to bulk_processing.log in the SAM data folder.',
       hkTitle: 'Hotkeys',
@@ -712,7 +742,110 @@
     'Не удалось запросить статистику Steamworks: ': 'Could not request Steamworks stats: ',
     'Не удалось запустить окно SAM для AppID ': 'Could not launch the SAM window for AppID ',
     'Окно SAM завершилось без итогового отчёта. Код процесса: ': 'The SAM window exited without a final report. Process code: ',
-    'Не удалось обработать ': 'Could not process '
+    'Не удалось обработать ': 'Could not process ',
+    "Для открытия окна достижений запустите клиент Steam.": "Start the Steam client to open achievements.",
+    "Для работы окон достижений запустите клиент Steam.": "Start the Steam client to use achievement windows.",
+    "Для синхронизации библиотеки запустите клиент Steam.": "Start the Steam client before syncing the library.",
+    "Откройте клиент Steam перед запуском окна достижений.": "Open the Steam client before opening achievements.",
+    "Для массовой обработки необходимо запустить клиент Steam.": "Start the Steam client before bulk processing.",
+    "Для запуска цепочки необходимо запустить клиент Steam.": "Start the Steam client before starting the chain.",
+    "Цепочка завершена для переключения на фарм ASF.": "Chain ended to switch to ASF farming.",
+    "Операция SAM завершена для переключения на ASF.": "SAM operation ended to switch to ASF.",
+    "Не удалось освободить Steam после операции SAM.": "Steam could not be released after the SAM operation.",
+    "Операция Steam прервана. Проверьте соединение и состояние ASF.": "Steam operation interrupted. Check the connection and ASF status.",
+    "Не удалось прочитать настройки ASF.": "Could not read ASF settings.",
+    "Подготовка к фарму": "Preparing to farm",
+    "ASF запущен из SAM": "ASF started by SAM",
+    "ASF уже запущен": "ASF is already running",
+    "ASF не запущен": "ASF is not running",
+    "Состояние процесса ASF неизвестно": "ASF process status is unknown",
+    "Команда принята. Запускаем ASF.": "Command accepted. Starting ASF.",
+    "ASF запущен. IPC доступен.": "ASF is running. IPC is available.",
+    "ASF запущен. IPC доступен. Можно запускать бота.": "ASF is running. IPC is available. You can start the bot.",
+    "Связь с IPC потеряна.": "IPC connection lost.",
+    "ASF запускается: IPC открыл порт.": "ASF is starting: the IPC port is open.",
+    "ASF запускается: загрузка плагинов.": "ASF is starting: loading plugins.",
+    "ASF запускается: инициализация базы и сервисов.": "ASF is starting: initializing the database and services.",
+    "ASF запускается: инициализация процесса.": "ASF is starting: initializing the process.",
+    "ASF ещё инициализируется. Бот не создан; введённые данные формы остаются на экране. Дождитесь готовности IPC.": "ASF is still initializing. The bot was not created; the form entries remain on screen. Wait for IPC to become ready.",
+    "ASF ещё выполняет инициализацию. Команда не отправлена; дождитесь готовности IPC.": "ASF is still initializing. The command was not sent; wait for IPC to become ready.",
+    "IPC ASF недоступен. Команда не отправлена. Проверьте состояние процесса и локальные настройки IPC.": "ASF IPC is unavailable. The command was not sent. Check the process and local IPC settings.",
+    "IPC ASF пока недоступен. Сначала запустите ASF и дождитесь IPC; введённые данные формы остаются на экране.": "ASF IPC is unavailable. Start ASF and wait for IPC; the form entries remain on screen.",
+    "SAM не управляет запущенным процессом ASF; сторонний процесс не остановлен.": "SAM does not own this ASF process; the external process was not stopped.",
+    "ASF уже завершил работу.": "ASF has already exited.",
+    "Уже запущен ASF из другого каталога.": "ASF is already running from a different folder.",
+    "Включите интеграцию ASF в настройках.": "Enable ASF integration in settings.",
+    "Дождитесь готовности IPC и регистрации бота.": "Wait for IPC to become ready and the bot to be registered.",
+    "ASF уже готовит фарм. Повторный запуск не требуется.": "ASF is already preparing to farm.",
+    "Сначала передайте запрошенный ввод Steam Guard.": "Submit the requested Steam Guard input first.",
+    "ASF ожидает ввод Steam Guard.": "ASF is waiting for Steam Guard input.",
+    "Требуется код Steam Guard из письма.": "Enter the Steam Guard code from your email.",
+    "Требуется мобильный код Steam Guard.": "Enter the mobile Steam Guard code.",
+    "Требуется одобрить вход в приложении Steam.": "Approve the sign-in in the Steam app.",
+    "Проверено: ": "Checked: ",
+    "Команда подтверждена.": "Command confirmed.",
+    "Команда не подтверждена: ": "Command unconfirmed: ",
+    "Вход бота в Steam не подтверждён.": "The bot’s Steam sign-in is unconfirmed.",
+    "Фарм карточек идёт.": "Card farming is active.",
+    "Бот подключён. Steam ещё считает аккаунт занятым. ASF ждёт его освобождения.": "The bot is connected. ASF is waiting for Steam to release the account.",
+    "Бот подключён. Фарм приостановлен.": "The bot is connected. Farming is paused.",
+    "Бот подключён. ASF проверяет доступность фарма или ожидает карточки.": "The bot is connected. ASF is checking farming readiness or waiting for cards.",
+    "Бот подключён. Состояние фарма пока неизвестно.": "The bot is connected. Farming status is unknown.",
+    "ASF сообщил об ошибке входа: ": "ASF reported a sign-in error: ",
+    "Бот уже подключается к Steam. Повторный запуск пропущен.": "The bot is already connecting to Steam.",
+    "ASF не вернул актуальное состояние бота. Команда фарма не отправлена.": "ASF supplied no fresh bot status. The farming command was not sent.",
+    "Steam ID подключённого бота не совпадает с привязкой SAM.": "The connected bot’s Steam ID differs from the saved SAM binding.",
+    "Аккаунт занят другой операцией SAM или ASF. Обновите статус перед повтором.": "Another SAM or ASF operation is using this account. Refresh the status before trying again.",
+    "Повторный запуск пропущен. Бот уже запущен или его остановка не подтверждена.": "Start skipped. The bot is already running or its stop is unconfirmed.",
+    "SAM не подтвердил освобождение Steam. Команда фарма не отправлена.": "SAM could not confirm that Steam was released. The farming command was not sent.",
+    "Нужно подтвердить закрытие окон с игровой сессией SAM.": "Confirm that SAM may close the windows holding a game session.",
+    "Steam всё ещё отслеживает окно SAM. Закрытие окна не подтверждено, запуск ASF не отправлен.": "Steam still tracks a SAM window. Window closure is unconfirmed and ASF start was not sent.",
+    "Сначала включите ASF IPC и сохраните настройки.": "Enable ASF IPC and save settings first.",
+    "Поддерживается один привязанный Steam-аккаунт. Сначала удалите старую привязку.": "One Steam account can be bound. Remove the old binding first.",
+    "Не найден ASF рядом с SAM. Проверьте комплект ASF.": "Bundled ASF could not be found. Check the ASF installation.",
+    "Файл конфигурации с таким именем уже существует; он не изменён.": "A configuration with that name already exists and was preserved.",
+    "Это имя бота уже привязано к другому Steam-аккаунту.": "This bot name is already bound to another Steam account.",
+    "Не удалось дождаться IPC ASF. Проверьте адрес, пароль и журнал ASF.": "ASF IPC did not become ready. Check the address, password and ASF log.",
+    "Запрос Steam Guard изменился. Обновите статус.": "The Steam Guard request changed. Refresh the status.",
+    "ASF не подтвердил код. Проверьте код и повторите попытку.": "ASF did not confirm the code. Check it before retrying.",
+    "Ответ передан ASF. Ожидаем результат входа.": "Response sent to ASF. Waiting for the sign-in result.",
+    "ASF принял код Steam Guard. Если бот остановлен, нажмите «Продолжить вход».": "ASF accepted the Steam Guard code. If the bot has stopped, select Continue sign-in.",
+    "Сохраните эти настройки перед проверкой и созданием бота.": "Save these settings before checking or creating the bot.",
+    "Сохраните изменения перед проверкой и запуском.": "Save changes before checking or starting ASF.",
+    "Сохраните путь к ASF перед запуском.": "Save the ASF path before starting it.",
+    "Запускаем бота. Если Steam запросит подтверждение входа, одобрите его в приложении Steam.": "Starting the bot. If Steam asks you to approve sign-in, confirm it in the Steam app.",
+    "Выполняется…": "Working…",
+    "Результат неизвестен. Проверьте статус ASF перед повтором команды.": "Result unknown. Check ASF status before repeating the command.",
+    "ASF подтвердил штатное завершение.": "ASF confirmed graceful shutdown.",
+    "ASF не подтвердил штатное завершение.": "ASF did not confirm graceful shutdown.",
+    "ASF подтвердил команду; завершение процесса ещё не подтверждено.": "ASF accepted the command. Process exit is still unconfirmed.",
+    "Уже работает ASF из другого каталога. Завершите его перед входом из этой сборки.": "ASF is running from a different folder. Close it before signing in from this build.",
+    "Разрешён только один ASF-бот, привязанный к аккаунту SAM. Проверьте единственную привязку.": "Verify the single ASF bot binding for this SAM account.",
+    "Предыдущий вход не подтверждён. Проверьте статус или остановите бота перед новой попыткой.": "The previous sign-in is unconfirmed. Check the status or stop the bot before retrying.",
+    "Предыдущее переключение Steam не завершено. Проверьте состояние бота и выполните восстановление в настройках ASF.": "The previous Steam switch is incomplete. Check the bot status and use recovery in ASF settings.",
+    "Steam ограничил частоту входа. Время снятия ограничения неизвестно. Бот остановлен.": "Steam rate-limited sign-ins. The end time is unknown. The bot has stopped.",
+    "Steam ограничил частоту входа. Время снятия ограничения неизвестно. Остановку бота через IPC подтвердить не удалось.": "Steam rate-limited sign-ins. The end time and bot stop are unconfirmed.",
+    "Во время запуска ASF записал ошибку входа Steam: ": "ASF logged a Steam sign-in error during startup: ",
+    "Подключение бота не подтверждено. Если вы одобрили вход в Steam, проверьте статус ASF перед повторным запуском.": "The bot connection is unconfirmed. If you approved Steam sign-in, check ASF status before retrying.",
+    "Укажите логин и пароль Steam в форме создания бота.": "Enter the Steam login and password in the bot setup form.",
+    "ASF не смог зашифровать пароль. Конфигурация бота не создана.": "ASF could not encrypt the password. Bot setup was cancelled.",
+    "ASF вернул пустой зашифрованный пароль. Конфигурация не создана.": "ASF returned an empty encrypted password. Bot setup was cancelled.",
+    "Конфигурация сохранена. Перезапустите процесс ASF вручную, чтобы он загрузил бота, затем нажмите «Запустить бота».": "Configuration saved. Restart ASF to load the bot, then select Start bot.",
+    "Неподдерживаемый тип ввода Steam Guard.": "Unsupported Steam Guard input type.",
+    "Проверьте значение для Steam Guard.": "Check the Steam Guard input.",
+    "Подтвердите работу ASF из текущей сборки перед передачей ввода.": "Confirm that ASF from this build is running before submitting input.",
+    "ASF отслеживается.": "ASF monitoring is active.",
+    "ASF уже отслеживается.": "ASF monitoring is already active.",
+    "ASF уже запущен из SAM.": "ASF was already started by SAM.",
+    "ASF уже запущен. Второй процесс не создан.": "ASF is already running. A second process was skipped.",
+    "ASF запускается в фоне. Дождитесь готовности IPC и нажмите «Проверить подключение».": "ASF is starting in the background. Wait for IPC readiness or check the connection.",
+    "Неверный локальный адрес IPC; ASF не остановлен.": "Invalid local IPC address. ASF is still running.",
+    "Пароль IPC недоступен; ASF не остановлен.": "IPC password is unavailable. ASF is still running.",
+    "Steam запущен, подключение недоступно": "Steam is running. The connection is unavailable.",
+    "Операция остановлена пользователем.": "Operation stopped by user.",
+    "Остановлено для переключения на фарм ASF.": "Stopped to switch to ASF farming.",
+    "Пропущено при переключении с SAM на фарм ASF.": "Skipped to switch from SAM to ASF farming.",
+    "Завершено после текущей операции для переключения на фарм ASF.": "Stopped after the current operation to switch to ASF farming."
   };
 
   function localizeBackendText(value) {
@@ -722,7 +855,33 @@
     for (const [prefix, translated] of Object.entries(EN_BACKEND_TEXT))
       if (prefix.endsWith(': ') && text.startsWith(prefix)) return translated + text.slice(prefix.length);
 
-    let match = text.match(/^Выбрано: (\d+) достижений$/);
+    let match = text.match(/^IPC: (.+) · Нет привязки бота$/);
+    if (match) return 'IPC: ' + match[1] + ' · No bot binding';
+    match = text.match(/^IPC ответил HTTP (\d+)\.$/);
+    if (match) return 'IPC returned HTTP ' + match[1] + '.';
+    match = text.match(/^ASF завершён \(PID (\d+), код (-?\d+)\)\. (SAM отправил|SAM не отправлял) запрос завершения\.(?: Ошибка входа в этом процессе: (.+)\.)?$/);
+    if (match) return 'ASF exited (PID ' + match[1] + ', exit code ' + match[2] + '). ' +
+      (match[3] === 'SAM отправил' ? 'SAM requested shutdown.' : 'SAM did not request shutdown.') +
+      (match[4] ? ' Sign-in error in this process: ' + match[4] + '.' : '');
+    match = text.match(/^ASF завершён \(PID (\d+), код (-?\d+)\)\. SAM отменил запуск до готовности IPC\.(?: Ошибка входа в этом процессе: (.+)\.)?$/);
+    if (match) return 'ASF exited (PID ' + match[1] + ', exit code ' + match[2] + '). SAM cancelled startup before IPC was ready.' +
+      (match[3] ? ' Sign-in error in this process: ' + match[3] + '.' : '');
+    match = text.match(/^ASF завершён \(PID (\d+), код (-?\d+)\)\. SAM принудительно завершил свой процесс ASF после неподтверждённого штатного выхода\.(?: Ошибка входа в этом процессе: (.+)\.)?$/);
+    if (match) return 'ASF exited (PID ' + match[1] + ', exit code ' + match[2] + '). SAM force-stopped its own ASF process after graceful shutdown was not confirmed.' +
+      (match[3] ? ' Sign-in error in this process: ' + match[3] + '.' : '');
+    const asfPatterns = [
+      [/^ASF отклонил завершение \(HTTP (\d+)\)\.$/, 'ASF rejected shutdown (HTTP $1).'],
+      [/^Запуск ASF отменён\. IPC ещё не был готов; процесс, запущенный SAM, завершён принудительно\. Во время первичной записи базы данных возможно повреждение файла; проверьте ASF при следующем запуске\.$/, 'ASF startup was cancelled. IPC was not ready, so SAM force-stopped only its own ASF process. A database write may have been interrupted; check ASF on its next start.'],
+      [/^ASF не подтвердил штатный выход; принадлежащий SAM процесс завершён принудительно\. Если ASF записывал данные, проверьте его при следующем запуске\.$/, 'ASF did not confirm a graceful exit; SAM force-stopped only its own process. If ASF was writing data, check it on its next start.'],
+      [/^ASF отклонил код подтверждения \(HTTP (\d+)\)\.$/, 'ASF rejected the confirmation code (HTTP $1).'],
+      [/^Запуск ASF не подтверждён \((.+)\)\.$/, 'ASF startup is unconfirmed ($1).'],
+      [/^Не удалось завершить настройку бота \((.+)\)\. Проверьте состояние ASF перед повтором\.$/, 'Bot setup could not finish ($1). Check ASF before retrying.'],
+      [/^Настройки сохранены\. (.+)$/, null]
+    ];
+    for (const [pattern, translation] of asfPatterns) {
+      if (pattern.test(text)) return translation ? text.replace(pattern, translation) : 'Settings saved. ' + localizeBackendText(text.match(pattern)[1]);
+    }
+    match = text.match(/^Выбрано: (\d+) достижений$/);
     if (match) return `Selected: ${match[1]} achievements`;
     match = text.match(/^Выбрано: (\d+) • Мгновенно$/);
     if (match) return `Selected: ${match[1]} · Immediately`;
@@ -784,27 +943,37 @@
     if (!stack) return;
     const el = document.createElement('div');
     el.className = `toast ${kind || 'info'}`;
+    el.dataset.message = text;
     el.textContent = localizeBackendText(text);
     stack.appendChild(el);
     setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 220); }, 3600);
   }
 
   let modalResolve = null;
-  function confirmModal(title, text, requireAcknowledgement = false, showBulkNotificationGuide = false, confirmLabel = null) {
+  let modalText = null;
+  function renderModalText() {
+    if (!modalText) return;
+    const dict = currentDict();
+    const [title, body, confirm] = modalText(dict);
+    $('modal-title').textContent = title;
+    $('modal-text').textContent = body;
+    $('modal-ok').textContent = confirm || dict.modalOk;
+  }
+  function confirmModal(translate, requireAcknowledgement = false, showBulkNotificationGuide = false) {
     return new Promise(resolve => {
       modalResolve = resolve;
-      $('modal-title').textContent = title;
-      $('modal-text').textContent = text;
+      modalText = translate;
+      renderModalText();
       $('modal-ack-wrap').hidden = !requireAcknowledgement;
       $('bulk-notification-guide').hidden = !showBulkNotificationGuide;
       $('bulk-notification-guide').querySelector('details').open = false;
       $('modal-ack').checked = false;
       $('modal-ok').disabled = Boolean(requireAcknowledgement);
-      $('modal-ok').textContent = confirmLabel || currentDict().modalOk;
       $('confirm-modal').hidden = false;
     });
   }
   function closeModal(ok) {
+    modalText = null;
     $('confirm-modal').hidden = true;
     $('modal-ack-wrap').hidden = true;
     $('bulk-notification-guide').hidden = true;
@@ -836,14 +1005,19 @@
       const k = el.getAttribute('data-i18n-placeholder');
       if (dict[k]) el.placeholder = dict[k];
     });
+    document.querySelectorAll('[data-i18n-label]').forEach(el => {
+      const k = el.getAttribute('data-i18n-label');
+      if (dict[k]) el.setAttribute('aria-label', dict[k]);
+    });
     document.querySelectorAll('[data-i18n-title]').forEach(el => {
       const k = el.getAttribute('data-i18n-title');
       if (dict[k]) el.title = dict[k];
     });
   }
 
+  let displayedLanguage;
   function applyThemeSettings(s) {
-    if (!s) return;
+    if (!s) return false;
     const root = document.documentElement;
     const lang = s.language === 'english' ? 'english' : 'russian';
     const theme = s.bgTheme || 'midnight';
@@ -855,7 +1029,10 @@
 
     document.querySelectorAll('.theme-swatch').forEach(b => b.classList.toggle('active', b.dataset.theme === theme));
     if ($('set-lang')) $('set-lang').value = lang;
+    if (displayedLanguage === lang) return false;
+    displayedLanguage = lang;
     applyI18n(lang);
+    return true;
   }
 
   function renderNavigationMode() {
@@ -871,8 +1048,9 @@
   function renderShell() {
     const sh = state.shell;
     renderNavigationMode();
-    applyThemeSettings(sh.settings);
+    const languageChanged = applyThemeSettings(sh.settings);
 
+    updateGameAccess();
     const steamCard = $('steam-card');
     const isOnline = Boolean(sh.steamConnected);
     const isScanning = !isOnline && Boolean(sh.steamScanning);
@@ -936,7 +1114,26 @@
       chBadge.textContent = `${currentDict().chainBadge} ${sh.chainIndex + 1}/${sh.chainTotal}`;
       chBadge.hidden = false;
     } else chBadge.hidden = true;
+    if (languageChanged) refreshLocalizedContent();
+  }
 
+  function refreshLocalizedContent() {
+    const scroll = $('main-scroll');
+    const scrollTop = scroll.scrollTop;
+    renderLibrary();
+    renderBulkQueue();
+    if (state.shell.isGameMode) renderAchievements();
+    $('plan-summary').textContent = localizeBackendText(state.planSummary || 'Выбрано: 0 достижений');
+    $('btn-run-sched-label').textContent = $('btn-run-sched').classList.contains('running')
+      ? currentDict().btnStopSched : currentDict().btnRunSched;
+    renderSteamActivity();
+    renderAsfAccount();
+    renderAsfLiveStatus();
+    renderAsfStatus();
+    updateAsfButtons();
+    renderModalText();
+    document.querySelectorAll('.toast[data-message]').forEach(el => { el.textContent = localizeBackendText(el.dataset.message); });
+    scroll.scrollTop = scrollTop;
   }
 
   function timestampValue(value) {
@@ -945,6 +1142,18 @@
     const time = text.startsWith('/Date(') && text.endsWith(')/')
       ? Number(text.slice(6, -2)) : Date.parse(text);
     return Number.isFinite(time) ? time : null;
+  }
+
+  function updateGameAccess() {
+    const sh = state.shell;
+    const dict = currentDict();
+    const reason = !sh.isGameMode ? '' : sh.gameAccountInvalid ? dict.gameAccountChanged
+      : sh.gameAccess === false ? dict.gameNoAccess : sh.noGameAchievements ? dict.gameNoAchievements : '';
+    const note = $('game-access-note');
+    note.textContent = reason;
+    note.hidden = !reason;
+    for (const id of ['btn-run-sched', 'btn-lock-selected', 'btn-reset-all', 'btn-refresh-game-stats'])
+      $(id).disabled = Boolean(reason) && !(id === 'btn-run-sched' && $(id).classList.contains('running'));
   }
 
   function filteredLibrary() {
@@ -962,14 +1171,14 @@
   function renderGameCard(g) {
     const cls = g.isInstalled ? 'installed' : (g.isOwned ? 'owned' : 'cached');
     const dict = currentDict();
-    const lbl = g.isInstalled ? dict.gameInstalled : (g.isOwned ? dict.gameOwned : dict.gameCached);
+    const lbl = g.isInstalled ? dict.gameInstalled + ' · ' + (g.isOwned ? dict.gameOwned : dict.gameNoAccess) : (g.isOwned ? dict.gameOwned : dict.gameCached);
     const gameStats = [];
     if (g.playtimeMinutes != null) gameStats.push(`${(Number(g.playtimeMinutes) / 60).toFixed(1)} ${dict.gameHours}`);
     const lastPlayed = timestampValue(g.lastPlayed);
     if (lastPlayed !== null) gameStats.push(new Date(lastPlayed).toLocaleDateString());
     const gameStatsHtml = gameStats.length ? `<small class="game-stats-line">${gameStats.map(esc).join(' · ')}</small>` : '';
     return `<div class="game-card-shell">` +
-      `<label class="game-select"><input type="checkbox" data-game-check="${g.appId}" ${g.isBulkSelected ? 'checked' : ''}><span>${esc(dict.bulkSelectGame)}</span></label>` +
+      `<label class="game-select"><input type="checkbox" data-game-check="${g.appId}" ${g.isBulkSelected ? 'checked' : ''} ${g.isOwned ? '' : 'disabled'}><span>${esc(dict.bulkSelectGame)}</span></label>` +
       `<button class="game-card" type="button" data-open-app="${g.appId}">` +
       `<div class="game-cover-wrap"><img loading="lazy" src="${coverUrl(g.appId)}" alt="" onerror="this.style.display='none';this.nextElementSibling.style.display='grid'">` +
       `<div class="game-cover-fallback" style="display:none">${esc(g.appId)}</div>` +
@@ -1050,6 +1259,7 @@
       $('ach-game-cover').src = coverUrl(state.achAppId);
       $('ach-schema-warn').hidden = !payload.schemaMissing;
       if (payload.schemaPath) $('ach-schema-path').textContent = payload.schemaPath;
+      state.planSummary = payload.summary;
       $('plan-summary').textContent = localizeBackendText(payload.summary || 'Выбрано: 0 достижений');
       updateAchCounters();
     }
@@ -1102,7 +1312,7 @@
         input.dataset[activeTimeInput.kind] === activeTimeInput.apiName);
       if (replacement) {
         replacement.value = activeTimeInput.value;
-        replacement.focus();
+        replacement.focus({ preventScroll: true });
         if (activeTimeInput.committedValue != null)
           replacement.dataset.committedValue = activeTimeInput.committedValue;
         if (activeTimeInput.selectionStart != null)
@@ -1123,7 +1333,10 @@
   }
 
   function applyTimelineDelta(data) {
-    if (data.summary != null) $('plan-summary').textContent = localizeBackendText(data.summary);
+    if (data.summary != null) {
+      state.planSummary = data.summary;
+      $('plan-summary').textContent = localizeBackendText(data.summary);
+    }
     const tbody = $('ach-tbody');
     if (!tbody) return;
     const map = new Map();
@@ -1249,10 +1462,7 @@
   }
 
   function pushSettingsPatch(patch) {
-    const merged = Object.assign({}, state.shell.settings, patch);
-    state.shell.settings = merged;
-    applyThemeSettings(merged);
-    send('saveSettings', { settings: merged });
+    send('saveSettings', { settings: patch });
   }
 
   function tickClock() {
@@ -1327,13 +1537,13 @@
   $('btn-bulk-unlock').onclick = async () => {
     const count = state.library.filter(g => g.isBulkSelected).length;
     if (!count) { toast('warn', currentDict().bulkNoGames); return; }
-    if (await confirmModal(currentDict().bulkConfirmUnlockTitle, currentDict().bulkConfirmCount.replace('{count}', count) + '\n\n' + currentDict().bulkDisclaimer, true, true))
+    if (await confirmModal(d => [d.bulkConfirmUnlockTitle, d.bulkConfirmCount.replace('{count}', count) + '\n\n' + d.bulkDisclaimer], true, true))
       send('startBulkQueue', { operation: 'unlock', confirmed: true });
   };
   $('btn-bulk-reset').onclick = async () => {
     const count = state.library.filter(g => g.isBulkSelected).length;
     if (!count) { toast('warn', currentDict().bulkNoGames); return; }
-    if (await confirmModal(currentDict().bulkConfirmResetTitle, currentDict().bulkConfirmCount.replace('{count}', count) + '\n\n' + currentDict().bulkDisclaimer, true, true))
+    if (await confirmModal(d => [d.bulkConfirmResetTitle, d.bulkConfirmCount.replace('{count}', count) + '\n\n' + d.bulkDisclaimer], true, true))
       send('startBulkQueue', { operation: 'reset', confirmed: true });
   };
   $('btn-bulk-pause').onclick = () => send('pauseBulkQueue');
@@ -1360,27 +1570,90 @@
   let asfRequestId = '';
   let asfRequestNumber = 0;
   let asfResponseTimer;
+  let asfStatusText = '';
+  let asfPendingCommand = '';
+  let asfQueuedBotCreation = null;
+  let asfLiveSnapshot = null;
   function showAsfStatus(text, tone = 'normal') {
-    const status = $('asf-status');
-    status.textContent = text;
-    status.dataset.tone = tone;
+    asfStatusText = text;
+    $('asf-status').dataset.tone = tone;
+    renderAsfStatus();
+  }
+  function renderAsfStatus() {
+    $('asf-status').textContent = asfStatusText.split('\n').map(localizeBackendText).join('\n');
+  }
+  function renderAsfLiveStatus() {
+    const status = $('asf-launch-status');
+    const d = asfLiveSnapshot;
+    if (!d) { status.hidden = true; status.textContent = ''; return; }
+    const prompt = d.snapshot;
+    const progress = d.launchProgress;
+    const trustworthy = !['offline', 'lost', 'checking', 'error'].includes(steamActivity?.view.Kind);
+    const farm = steamActivity?.view.Kind === 'preparing' && steamActivity.view.Account === d.key
+      ? 'Подготовка к фарму' : prompt.Farm;
+    let launchLine = d.launch || d.process;
+    let initialSetupHelp = '';
+    if (progress?.IsPending) {
+      const dict = currentDict();
+      const stage = dict['asfStage' + progress.Stage] || dict.asfStageProcess;
+      const elapsedSeconds = Math.max(0, Math.floor((Date.now() - progress.StartedAt) / 1000));
+      const elapsed = `${String(Math.floor(elapsedSeconds / 60)).padStart(2, '0')}:${String(elapsedSeconds % 60).padStart(2, '0')}`;
+      launchLine = `${stage} — ${elapsed}`;
+      if (progress.IsFirstRun && elapsedSeconds >= 60) initialSetupHelp = dict.asfInitialSetupHelp;
+    }
+    const show = [launchLine, initialSetupHelp, prompt.Ipc ? 'IPC: ' + prompt.Ipc : '',
+      trustworthy && prompt.Steam ? 'Steam: ' + prompt.Steam : '',
+      trustworthy && farm && prompt.Steam === 'Connected' ? 'Farm: ' + farm : ''];
+    const live = show.filter(Boolean).join('\n').split('\n').map(localizeBackendText).join('\n');
+    if (status.textContent !== live) status.textContent = live;
+    status.hidden = !live;
   }
   let asfAccount = '';
+  let asfBoundBot = '';
+  let asfBotDraft = null;
   let asfCanControl = false;
   let asfRevision = 0;
   let asfDirty = false;
   let asfPrompt = null;
   function applyAsfAccount(key, bot, enabled) {
-    if (asfAccount !== key || $('asf-bot').value !== bot) asfPrompt = null;
+    const changedAccount = asfAccount !== key;
+    if (changedAccount || asfBoundBot !== bot) asfPrompt = null;
+    if (changedAccount) {
+      asfQueuedBotCreation = null;
+      asfBotDraft = null;
+      asfLiveSnapshot = null;
+      renderAsfLiveStatus();
+      showAsfStatus('');
+      $('asf-steam-login').value = '';
+      $('asf-steam-password').value = '';
+      $('asf-input-value').value = '';
+      $('asf-same-account').checked = false;
+    }
     asfAccount = key;
+    asfBoundBot = bot;
     asfCanControl = Boolean(key && enabled && bot);
     $('asf-create-fields').hidden = Boolean(bot);
     $('asf-bot').readOnly = Boolean(bot);
-    $('asf-bot').value = bot;
+    if (bot) asfBotDraft = null;
+    const displayedBot = bot || asfBotDraft || '';
+    if ($('asf-bot').value !== displayedBot) $('asf-bot').value = displayedBot;
+    renderAsfAccount();
+  }
+  function renderAsfAccount() {
+    const bot = asfBoundBot;
+    const key = asfAccount;
     const english = document.documentElement.lang === 'en';
     $('asf-bot-state').textContent = bot ? (english ? 'Bound' : 'Привязан')
       : (english ? 'Setup required' : 'Нужна настройка');
-    $('asf-account').textContent = key || (english ? 'Open Steam and sign in' : 'Откройте Steam и войдите в аккаунт');
+    const profile = key && key === state.shell.steamId ? state.shell : null;
+    const name = profile?.persona && profile.persona !== "Steam" ? profile.persona : key;
+    $("asf-account").textContent = name || (english ? "Open Steam and sign in" : "Откройте Steam и войдите в аккаунт");
+    $("asf-account").title = key;
+    const avatar = $("asf-account-avatar");
+    if (profile?.personaAvatar) avatar.src = profile.personaAvatar;
+    else avatar.removeAttribute("src");
+    avatar.hidden = !profile?.personaAvatar;
+    $("asf-account-initial").hidden = !avatar.hidden;
   }
 
   let steamActivity = null;
@@ -1442,6 +1715,7 @@
     renderSteamActivity();
   };
   setInterval(() => renderSteamActivity(), 1000);
+  setInterval(() => renderAsfLiveStatus(), 1000);
 
   function farmStartPending() {
     const view = steamActivity?.view;
@@ -1454,8 +1728,10 @@
     document.querySelectorAll('#view-asf .asf-create-bot input, #view-asf .asf-create-bot select, #view-asf .asf-create-bot button').forEach(el => { el.disabled = asfBusy; });
     $('asf-save-simple').disabled = asfBusy;
     $('asf-check').disabled = asfBusy || asfDirty;
-    $('asf-start-process').disabled = asfBusy || asfDirty;
-    $('asf-create-bot').disabled = asfBusy || asfDirty;
+    const launchProgress = asfLiveSnapshot?.launchProgress;
+    const waitingForIpc = Boolean(launchProgress?.IsPending && !launchProgress?.IpcReady);
+    $('asf-start-process').disabled = asfBusy || asfDirty || waitingForIpc;
+    $('asf-create-bot').disabled = asfBusy || asfDirty || Boolean(asfQueuedBotCreation);
     $('asf-stop-process').disabled = asfBusy;
     $('asf-browse').disabled = asfBusy;
     document.querySelectorAll('[data-asf-action]').forEach(el => {
@@ -1471,6 +1747,8 @@
           : connected ? (english ? 'Start farming' : 'Запустить фарм')
           : currentDict().asfBotStart;
       }
+      el.title = !asfCanControl ? (document.documentElement.lang === 'en' ? 'Configure and bind an ASF bot first.' : 'Сначала настройте и привяжите бота ASF.')
+        : !available ? (document.documentElement.lang === 'en' ? 'The bot is not ready for this action. Check the ASF and Steam status.' : 'Бот пока не готов к этому действию. Проверьте состояние ASF и Steam.') : '';
       el.disabled = asfBusy || asfSwitchPending || !asfCanControl || !available ||
         ((action === 'start' || action === 'resume') && farmStartPending());
     });
@@ -1479,24 +1757,22 @@
     if (asfBusy || asfSwitchPending || (command === 'asfControl' &&
         (data.action === 'start' || data.action === 'resume') && farmStartPending())) return;
     asfBusy = true;
+    asfPendingCommand = command;
     updateAsfButtons();
-    const english = document.documentElement.lang === 'en';
     const startingBot = command === 'asfControl' && data.action === 'start';
     const pendingText = startingBot
-      ? (english ? 'Starting bot. If Steam asks you to approve the sign-in, confirm it in the Steam app.'
-        : 'Запускаем бота. Если Steam запросит подтверждение входа, одобрите его в приложении Steam.')
-      : (english ? 'Working…' : 'Выполняется…');
+      ? 'Запускаем бота. Если Steam запросит подтверждение входа, одобрите его в приложении Steam.'
+      : 'Выполняется…';
     showAsfStatus(pendingText, 'pending');
     const requestId = asfRequestId = String(++asfRequestNumber);
     const finishWithoutReply = () => {
       clearTimeout(asfResponseTimer);
       asfBusy = false;
+      asfPendingCommand = '';
       asfRequestId = '';
       asfCanControl = false;
       updateAsfButtons();
-      showAsfStatus(english
-        ? 'Result unknown. Check the ASF status before repeating the command.'
-        : 'Результат неизвестен. Проверьте статус ASF перед повтором команды.', 'error');
+      showAsfStatus('Результат неизвестен. Проверьте статус ASF перед повтором команды.', 'error');
     };
     try {
       if (!window.chrome?.webview) {
@@ -1505,11 +1781,12 @@
       }
       send(command, { ...data, requestId });
       // A confirmed handoff includes SAM cleanup before the normal bot command.
-      asfResponseTimer = setTimeout(finishWithoutReply, data.stopCurrentSam ? 115000 : 55000);
+      asfResponseTimer = setTimeout(finishWithoutReply, data.stopCurrentSam || command === 'asfCreateBot' ? 115000 : 55000);
     } catch {
       finishWithoutReply();
     }
   }
+  $('asf-bot').addEventListener('input', e => { if (!asfBoundBot) asfBotDraft = e.target.value; });
   $('asf-form').onsubmit = e => {
     e.preventDefault();
     saveAsfSettings();
@@ -1525,15 +1802,13 @@
     asfDirty = true;
     asfCanControl = false;
     updateAsfButtons();
-    $('asf-status').textContent = document.documentElement.lang === 'en'
-      ? 'Save these settings before checking or creating the bot.'
-      : 'Сохраните эти настройки перед проверкой и созданием бота.';
+    showAsfStatus('Сохраните эти настройки перед проверкой и созданием бота.');
   }));
   $('asf-form').addEventListener('input', () => {
     asfDirty = true;
     asfCanControl = false;
     updateAsfButtons();
-    $('asf-status').textContent = 'Сохраните изменения перед проверкой и запуском.';
+    showAsfStatus('Сохраните изменения перед проверкой и запуском.');
   });
   $('asf-check').onclick = () => send('asfCheck');
   $('asf-create-bot').onclick = async () => {
@@ -1542,12 +1817,18 @@
     if (!asfAccount || !$('asf-same-account').checked || !$('asf-steam-login').value.trim() || !$('asf-steam-password').value) {
       toast('warn', document.documentElement.lang === 'en' ? 'Enter the login and password and confirm the account.' : 'Введите логин и пароль и подтвердите аккаунт.'); return;
     }
-    if (await confirmModal('ASF', currentDict().asfCreateConfirm)) {
+    if (await confirmModal(d => ['ASF', d.asfCreateConfirm])) {
       const password = $('asf-steam-password').value;
-      requestAsf('asfCreateBot', { account: asfAccount, bot: $('asf-bot').value,
-        steamLogin: $('asf-steam-login').value.trim(), steamPassword: password, confirmedAccount: true });
-      $('asf-steam-password').value = '';
-      $('asf-same-account').checked = false;
+      const request = { account: asfAccount, bot: $('asf-bot').value,
+        steamLogin: $('asf-steam-login').value.trim(), steamPassword: password, confirmedAccount: true };
+      const progress = asfLiveSnapshot?.launchProgress;
+      if (progress?.IsPending && !progress.IpcReady) {
+        asfQueuedBotCreation = request;
+        updateAsfButtons();
+        showAsfStatus(currentDict().asfQueuedCreate, 'pending');
+        return;
+      }
+      requestAsf('asfCreateBot', request);
     }
   };
   function renderAsfPrompt() {
@@ -1593,23 +1874,27 @@
   $('asf-browse').onclick = () => { if (!asfBusy) send('asfBrowse'); };
   $('asf-start-process').onclick = () => requestAsf('asfStartProcess');
   $('asf-stop-process').onclick = async () => {
-    if (await confirmModal('ASF', 'Штатно завершить процесс ASF, запущенный из SAM? Это остановит работу всех его ботов.'))
+    const pending = asfLiveSnapshot?.launchProgress?.IsPending;
+    if (await confirmModal(d => ['ASF', pending ? d.asfConfirmStopDuringInit : d.asfConfirmStopProcess])) {
+      asfQueuedBotCreation = null;
+      updateAsfButtons();
       requestAsf('asfStopProcess');
+    }
   };
   $('asf-advanced').onclick = () => { if (!asfBusy) send('asfSettings'); };
   document.querySelectorAll('[data-asf-action]').forEach(button => {
     button.onclick = async () => {
-      const switchingToFarm = button.dataset.asfAction === 'start' || button.dataset.asfAction === 'resume';
-      if (switchingToFarm || await confirmModal('ASF', button.textContent + ' бота для аккаунта ' + asfAccount + '?'))
-        requestAsf('asfControl', { account: asfAccount, action: button.dataset.asfAction });
+      const action = button.dataset.asfAction;
+      const account = asfAccount;
+      const label = action === 'pause' ? 'asfBotPause' : 'asfBotStop';
+      const switchingToFarm = action === 'start' || action === 'resume';
+      if ((switchingToFarm || await confirmModal(d => ['ASF', d.asfConfirmBotAction.replace('{action}', d[label]).replace('{account}', account)])) && account === asfAccount)
+        requestAsf('asfControl', { account, action });
     };
   });
   $('btn-run-sched').onclick = () => send('runScheduler');
   $('btn-refresh-game-stats').onclick = async () => {
-    const english = document.documentElement.lang === 'en';
-    const message = english ? 'Fetch live achievements? If ASF integration is enabled, SAM may stop the bound bot.' :
-      'Получить актуальный статус достижений? При включённой интеграции SAM может остановить привязанного бота ASF.';
-    if (await confirmModal('Steam', message)) send('refreshGameStats');
+    if (await confirmModal(d => ['Steam', d.refreshGameStatsConfirm])) send('refreshGameStats');
   };
   $('btn-apply-custom').onclick = () => send('applyPreset', { preset: 'custom', timer: $('custom-timer-input').value.trim() });
   $('custom-timer-input').onkeydown = e => { if (e.key === 'Enter') $('btn-apply-custom').click(); };
@@ -1617,12 +1902,12 @@
   $('btn-lock-selected').onclick = async () => {
     const count = state.achievements.filter(x => x.isSelected && x.isUnlocked).length;
     if (count === 0) { toast('warn', currentDict().selectUnlockedWarning); return; }
-    if (await confirmModal(currentDict().confirmLockTitle, currentDict().confirmLockBody.replace('{count}', count))) {
+    if (await confirmModal(d => [d.confirmLockTitle, d.confirmLockBody.replace('{count}', count)])) {
       send('lockSelected');
     }
   };
   $('btn-reset-all').onclick = async () => {
-    if (await confirmModal(currentDict().confirmResetTitle, currentDict().confirmResetBody)) {
+    if (await confirmModal(d => [d.confirmResetTitle, d.confirmResetBody])) {
       send('resetAllStats');
     }
   };
@@ -1830,27 +2115,31 @@
       switch (d.type) {
         case 'steamActivity': renderSteamActivity(d.activity, d.canCancel); break;
         case 'asfSnapshot': {
-          if (asfBusy || d.revision < asfRevision) break;
+          if (asfBusy || d.revision < asfRevision || d.key !== (state.shell.steamId || '')) break;
           if (state.page !== 'asf' || asfDirty) break;
           asfRevision = d.revision;
           applyAsfAccount(d.key, d.bot, d.Enabled);
           const prompt = d.snapshot;
-          const status = $('asf-launch-status');
-          const trustworthy = !['offline', 'lost', 'checking', 'error'].includes(steamActivity?.view.Kind);
-          const farm = steamActivity?.view.Kind === 'preparing' && steamActivity.view.Account === d.key
-            ? (document.documentElement.lang === 'en' ? 'Preparing to farm' : 'Подготовка к фарму') : prompt.Farm;
-          const live = [d.launch || d.process, prompt.Ipc ? 'IPC: ' + prompt.Ipc : '',
-            trustworthy && prompt.Steam ? 'Steam: ' + prompt.Steam : '',
-            trustworthy && farm && prompt.Steam === 'Connected' ? 'Farm: ' + farm : ''].filter(Boolean).join('\n');
-          if (status.textContent !== live) status.textContent = live;
-          status.hidden = !live;
-          if (d.launch && $('asf-status').textContent === 'Команда принята. Запускаем ASF.') showAsfStatus('');
+          asfLiveSnapshot = d;
+          renderAsfLiveStatus();
+          if (d.launch && asfStatusText === 'Команда принята. Запускаем ASF.') showAsfStatus('');
           if (asfPrompt?.Type !== prompt.Type || asfPrompt?.Stopped !== prompt.Stopped)
             $('asf-input-value').value = '';
           if (prompt.LoginError && !prompt.Type && prompt.LoginError !== asfPrompt?.LoginError)
             showAsfStatus('ASF сообщил об ошибке входа: ' + prompt.LoginError, 'error');
           asfPrompt = prompt;
           updateAsfButtons();
+          if (asfQueuedBotCreation && asfQueuedBotCreation.account === d.key &&
+              d.launchProgress?.IpcReady && !asfBusy && !asfDirty) {
+            const queued = asfQueuedBotCreation;
+            asfQueuedBotCreation = null;
+            requestAsf('asfCreateBot', queued);
+          } else if (asfQueuedBotCreation && asfQueuedBotCreation.account === d.key &&
+              d.launchProgress && !d.launchProgress.IsPending && !d.launchProgress.IpcReady) {
+            asfQueuedBotCreation = null;
+            showAsfStatus(currentDict().asfStoppedBeforeIpc, 'error');
+            updateAsfButtons();
+          }
           break;
         }
         case 'asfPage': {
@@ -1864,12 +2153,16 @@
           steamWaitCancellation = false;
           renderSteamActivity();
           asfPrompt = null;
+          if (key !== undefined && key !== (state.shell.steamId || '')) {
+            updateAsfButtons();
+            send('asfAuthStatus');
+            break;
+          }
           if (needsSwitchConfirmation) {
             asfSwitchPending = true;
             updateAsfButtons();
             showAsfStatus('');
-            confirmModal('Steam', closeGameWindows > 0 ? dict.asfCloseGameWindows : dict.asfSwitchToFarm, false, false,
-              document.documentElement.lang === 'en' ? 'Switch' : 'Переключиться').then(approved => {
+            confirmModal(d => ['Steam', closeGameWindows > 0 ? d.asfCloseGameWindows : d.asfSwitchToFarm, d.asfSwitch]).then(approved => {
               asfSwitchPending = false;
               updateAsfButtons();
               if (approved && state.page === 'asf' && key === asfAccount && !asfDirty)
@@ -1887,6 +2180,11 @@
             $('asf-leave-running').checked = Boolean(LeaveRunningOnSamClose);
             $('asf-password').value = '';
           }
+          if (asfPendingCommand === 'asfCreateBot' && (status || '').startsWith('Бот сохранён')) {
+            $('asf-steam-password').value = '';
+            $('asf-same-account').checked = false;
+          }
+          asfPendingCommand = '';
           updateAsfButtons();
           showAsfStatus(error || (status || '').split(' | ').join('\n'), error ? 'error' : 'normal');
           send('asfAuthStatus');
@@ -1898,11 +2196,33 @@
             asfDirty = true;
             asfCanControl = false;
             updateAsfButtons();
-            $('asf-status').textContent = 'Сохраните путь к ASF перед запуском.';
+            showAsfStatus('Сохраните путь к ASF перед запуском.');
           }
           break;
-        case 'state': state.shell = d; renderShell(); break;
-        case 'library': state.library = d.items || []; renderLibrary(); renderChain(); break;
+        case 'state': {
+          const changedAccount = state.shell.dataAccount !== d.dataAccount;
+          const changedSteamId = (state.shell.steamId || '') !== (d.steamId || '');
+          state.shell = d;
+          if (changedAccount) {
+            state.library = [];
+            state.bulk = null;
+            state.chain = {};
+            renderLibrary();
+            renderBulkQueue();
+          }
+          if (changedSteamId && !d.isGameMode) {
+            applyAsfAccount(d.steamId || '', '', false);
+            updateAsfButtons();
+          }
+          renderShell();
+          if (!d.isGameMode) renderAsfAccount();
+          break;
+        }
+        case 'library':
+          if ((d.account || '') !== (state.shell.dataAccount || '')) break;
+          state.library = d.items || [];
+          renderLibrary(); renderChain();
+          break;
         case 'bulkQueue': renderBulkQueue(d); break;
         case 'achievements': renderAchievements(d); break;
         case 'timeline': applyTimelineDelta(d); break;
