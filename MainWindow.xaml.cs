@@ -376,6 +376,9 @@ namespace SamModernScheduler1111
         private string _activeGameName = "";
         private string _workerPlanPath = "";
         private bool _schemaMissing;
+        private bool _showSchemaMissingWarning;
+        private bool? _gameAccess;
+        private int? _statsCallbackResult;
         private string _schemaPath = "";
         private string _statusText = "Готово к работе";
         private string _planSummaryText = "Выбрано: 0 достижений";
@@ -1094,7 +1097,7 @@ private void LogBulkActivity(string category, string message)
                 type = "achievements",
                 appId = _activeAppId,
                 gameName = _activeGameName,
-                schemaMissing = _schemaMissing,
+                schemaMissing = _schemaMissing && _showSchemaMissingWarning,
                 schemaPath = _schemaPath,
                 summary = _planSummaryText,
                 items = items
@@ -3687,7 +3690,18 @@ private void LogBulkActivity(string category, string message)
 
         private void OnUserStatsReceived(SAM.API.Types.UserStatsReceived param)
         {
-            if (param.GameId != _activeAppId) return;
+            if (param.GameId != _activeAppId || param.SteamIdUser != _steamId) return;
+
+            _statsCallbackResult = param.Result;
+            if (_gameScope && param.Result == 1 && _schemaMissing)
+            {
+                try
+                {
+                    LoadAchievementsFromSchema((uint)param.GameId);
+                    _showSchemaMissingWarning = _schemaMissing;
+                }
+                catch (Exception ex) { App.LogError("SteamSchemaCallback", ex); }
+            }
 
             try { _statsTcs?.TrySetResult(param.Result == 1); } catch { }
 
@@ -4163,6 +4177,8 @@ private void LogBulkActivity(string category, string message)
             if (appId == 0 || _isHubWindow || _openingGame || _isClosing || _drainingAsf) return false;
             _activeAppId = appId;
             _lastStatsReceived = false;
+            _gameAccess = null;
+            _showSchemaMissingWarning = false;
             _activeGameName = _library.FirstOrDefault(x => x.AppId == appId)?.Name ?? ("AppID " + appId);
             LoadAchievementsFromSchema(appId);
             _statusText = "AppID " + appId + " • " + _activeGameName;
@@ -4398,6 +4414,8 @@ private void LogBulkActivity(string category, string message)
             }
             _activeAppId = appId;
             _lastStatsReceived = false;
+            _gameAccess = null;
+            _statsCallbackResult = null;
             bool achievementStatsReceived = false;
 
             var libEntry = _library.FirstOrDefault(x => x.AppId == appId);
@@ -4415,6 +4433,16 @@ private void LogBulkActivity(string category, string message)
                     throw new InvalidOperationException("Steam account changed.");
                 }
                 _reservedSteamAccount = expectedAccount;
+                if (_steamId == 0 || _steamClient?.SteamApps008 == null)
+                    throw new InvalidOperationException("Steam не подтвердил текущий аккаунт.");
+                _gameAccess = _steamClient.SteamApps008.IsSubscribedApp(appId);
+                if (_gameAccess != true)
+                {
+                    _showSchemaMissingWarning = false;
+                    SendToast("warn", "У текущего аккаунта нет действующего права доступа к этой игре.");
+                    SendState();
+                    return;
+                }
                 if (string.IsNullOrEmpty(_activeGameName) || _activeGameName.StartsWith("AppID "))
                 {
                     try
@@ -4430,18 +4458,27 @@ private void LogBulkActivity(string category, string message)
                 {
                     try
                     {
-                        _steamClient.SteamUserStats.RequestUserStats(_steamId);
-                        if (_statsTcs != null)
+                        if (_statsTcs == null) throw new InvalidOperationException("Steam callback не зарегистрирован.");
+                        var request = _steamClient.SteamUserStats.RequestUserStats(_steamId);
+                        if (request == CallHandle.Invalid) throw new InvalidOperationException("Steam отклонил RequestUserStats.");
+                        Task<bool> received = _statsTcs.Task;
+                        Task timeout = Task.Delay(_schemaMissing ? 15000 : 4000, _gameToken);
+                        if (await Task.WhenAny(received, timeout) != received)
                         {
-                            await Task.WhenAny(_statsTcs.Task, Task.Delay(4000));
-                            achievementStatsReceived = _statsTcs.Task.IsCompleted && _statsTcs.Task.Result;
+                            _gameToken.ThrowIfCancellationRequested();
+                            throw new TimeoutException("Steam не подтвердил запрос статистики игры.");
                         }
+                        achievementStatsReceived = await received && CanWriteSteamStats();
                     }
-                    catch { }
+                    catch (OperationCanceledException) { throw; }
+                    catch (TimeoutException ex) { App.LogError("SteamRequestUserStats", ex); SendToast("error", "Steam не подтвердил открытие сессии для этой игры. Схема достижений пока не проверена."); }
+                    catch (Exception ex) { App.LogError("SteamRequestUserStats", ex); }
                 }
 
-                if (_schemaMissing && !_gameToken.IsCancellationRequested) LoadAchievementsFromSchema(appId);
-                RefreshUnlockedStatesFromSteam();
+                _showSchemaMissingWarning = _gameAccess == true && _schemaMissing && _statsCallbackResult.HasValue;
+                if (achievementStatsReceived && !_schemaMissing) RefreshUnlockedStatesFromSteam();
+                else if (!achievementStatsReceived && _statsCallbackResult.HasValue)
+                    SendToast("error", "Steam не вернул статистику игры (код " + _statsCallbackResult.Value + ").");
             }
             catch (Exception ex)
             {
@@ -4500,7 +4537,6 @@ private void LogBulkActivity(string category, string message)
 
             try
             {
-                _schemaMissing = false;
                 var root = SimpleVdfNode.LoadBinary(path);
                 var parsed = new List<AchievementItem>();
                 CollectAchievementsRecursive(root, parsed);
@@ -4534,6 +4570,7 @@ private void LogBulkActivity(string category, string message)
                     item.StatusKind = "locked";
                     _allItems.Add(item);
                 }
+                _schemaMissing = parsed.Count == 0;
             }
             catch (Exception ex)
             {
