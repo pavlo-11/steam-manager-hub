@@ -1,0 +1,5450 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using System.Windows;
+using System.Windows.Threading;
+using System.Xml.Linq;
+using System.Xml.XPath;
+using Screen = System.Windows.Forms.Screen;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
+using Microsoft.Win32;
+using SAM.API;
+using SAM.API.Callbacks;
+
+namespace SamModernScheduler1111
+{
+    public class AppSettingsModel
+    {
+        public string BgTheme { get; set; } = "midnight";
+        public string AccentColor { get; set; } = "#3B82F6";
+        public string FontFamily { get; set; } = "Segoe UI";
+        public string CornerRadius { get; set; } = "14,10";
+        public string Density { get; set; } = "normal";
+        public string Language { get; set; } = "russian";
+        public bool MaskSpoilers { get; set; } = true;
+        public string SteamProfileInput { get; set; } = "";
+        public string SteamProfile { get; set; } = "";
+        public double WindowLeft { get; set; } = -1;
+        public double WindowTop { get; set; } = -1;
+        public double WindowWidth { get; set; } = 1360;
+        public double WindowHeight { get; set; } = 860;
+        public bool WindowBoundsSaved { get; set; }
+        public bool WindowMaximized { get; set; }
+    }
+
+    public class SteamProfileGameStats
+    {
+        public uint AppId { get; set; }
+        public string Name { get; set; } = "";
+        public int? PlaytimeMinutes { get; set; }
+        public int? Playtime2WeeksMinutes { get; set; }
+        public DateTime? LastPlayed { get; set; }
+    }
+
+    public class SteamProfileStats
+    {
+        public string ProfileInput { get; set; } = "";
+        public string Persona { get; set; } = "";
+        public string Avatar { get; set; } = "";
+        public bool Ok { get; set; }
+        public bool IsPrivate { get; set; }
+        public string ErrorMessage { get; set; } = "Введите публичный профиль Steam.";
+        public string Status { get; set; } = "idle";
+        public int? TotalGames { get; set; }
+        public long? TotalMinutes { get; set; }
+        public long? Recent2WeeksMinutes { get; set; }
+        public bool ApiDataUsed { get; set; }
+        public List<SteamProfileGameStats> Games { get; set; } = new List<SteamProfileGameStats>();
+    }
+
+    public class LibraryGameEntry
+    {
+        public uint AppId { get; set; }
+        public string Name { get; set; } = "";
+        public bool IsInstalled { get; set; }
+        public bool IsOwned { get; set; }
+        public int? PlaytimeMinutes { get; set; }
+        public DateTime? LastPlayed { get; set; }
+        public int? AchievementsUnlocked { get; set; }
+        public int? AchievementsTotal { get; set; }
+        public bool AchievementStatsReliable { get; set; }
+        public DateTime? AchievementStatsUpdatedAt { get; set; }
+    }
+
+    public class AchievementItem
+    {
+        public int SchemaIndex { get; set; }
+        public string Id { get; set; } = "";
+        public string Name { get; set; } = "";
+        public string Description { get; set; } = "";
+        public string IconNormal { get; set; } = "";
+        public string IconLocked { get; set; } = "";
+        public bool IsHidden { get; set; }
+        public bool SpoilerRevealed { get; set; }
+        public bool IsAlreadyUnlocked { get; set; }
+        public bool IsSelected { get; set; }
+        public double? GlobalPercent { get; set; }
+        public int DelaySeconds { get; set; } = 15;
+        public string ExactTimeInput { get; set; } = "";
+        public DateTime? TargetExactTime { get; set; }
+        public int? QueueOrder { get; set; }
+        public string PredictedTimeText { get; set; } = "";
+        public string StatusText { get; set; } = "Закрыто";
+        public string StatusKind { get; set; } = "locked";
+
+        public Dictionary<string, string> LocalizedNames { get; set; } =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, string> LocalizedDescs { get; set; } =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        public void ApplyLanguage(string langCode)
+        {
+            if (LocalizedNames.TryGetValue(langCode, out var n) && !string.IsNullOrEmpty(n))
+                Name = n;
+            else if (LocalizedNames.TryGetValue("english", out var enN) && !string.IsNullOrEmpty(enN))
+                Name = enN;
+            else
+                Name = LocalizedNames.Values.FirstOrDefault(v => !string.IsNullOrEmpty(v)) ?? Id;
+
+            if (LocalizedDescs.TryGetValue(langCode, out var d) && !string.IsNullOrEmpty(d))
+                Description = d;
+            else if (LocalizedDescs.TryGetValue("english", out var enD) && !string.IsNullOrEmpty(enD))
+                Description = enD;
+            else
+                Description = LocalizedDescs.Values.FirstOrDefault(v => !string.IsNullOrEmpty(v)) ?? "";
+        }
+    }
+
+    public class PlanEntryModel
+    {
+        public string Id { get; set; } = "";
+        public int DelaySeconds { get; set; }
+        public string ExactTimeInput { get; set; } = "";
+    }
+
+    public class PlanFileModel
+    {
+        public uint AppId { get; set; }
+        public string GameName { get; set; } = "";
+        public DateTime CreatedAt { get; set; } = DateTime.Now;
+        public List<PlanEntryModel> Items { get; set; } = new List<PlanEntryModel>();
+    }
+
+    public class ChainItemModel
+    {
+        public string FilePath { get; set; } = "";
+        public uint AppId { get; set; }
+        public string GameName { get; set; } = "";
+        public int Count { get; set; }
+        public string Status { get; set; } = "pending";
+        public string Name { get; set; } = "";
+        public int EstimatedSeconds { get; set; }
+    }
+
+    public class SchedulerScheduleModel
+    {
+        public string Id { get; set; } = "";
+        public string Name { get; set; } = "";
+        public string Mode { get; set; } = "simple";
+        public DateTime CreatedAt { get; set; } = DateTime.Now;
+        public DateTime UpdatedAt { get; set; } = DateTime.Now;
+        public List<ChainItemModel> Items { get; set; } = new List<ChainItemModel>();
+    }
+
+    public class SchedulerHistoryModel
+    {
+        public string ScheduleName { get; set; } = "";
+        public string TaskName { get; set; } = "";
+        public string FilePath { get; set; } = "";
+        public uint AppId { get; set; }
+        public string Status { get; set; } = "done";
+        public DateTime FinishedAt { get; set; } = DateTime.Now;
+        public string Details { get; set; } = "";
+    }
+
+    public class BulkGameResultModel
+    {
+        public uint AppId { get; set; }
+        public string GameName { get; set; } = "";
+        public string Status { get; set; } = "pending";
+        public string Reason { get; set; } = "";
+        public DateTime? FinishedAt { get; set; }
+        public int? AchievementsUnlocked { get; set; }
+        public int? AchievementsTotal { get; set; }
+    }
+
+    public class BulkQueueModel
+    {
+        public string Operation { get; set; } = "unlock";
+        public string Status { get; set; } = "idle";
+        public DateTime CreatedAt { get; set; } = DateTime.Now;
+        public List<BulkGameResultModel> Games { get; set; } = new List<BulkGameResultModel>();
+        public int CurrentIndex { get; set; } = -1;
+        public string WorkerStatus { get; set; } = "idle";
+        public bool StopRequested { get; set; }
+        public int Total => Games?.Count ?? 0;
+        public int Succeeded => (Games ?? new List<BulkGameResultModel>()).Count(x => x.Status == "done");
+        public int Skipped => (Games ?? new List<BulkGameResultModel>()).Count(x => x.Status == "skipped");
+        public int Errors => (Games ?? new List<BulkGameResultModel>()).Count(x => x.Status == "error");
+        public int StatsUnavailable => (Games ?? new List<BulkGameResultModel>()).Count(x => x.Status == "statsUnavailable");
+        public int SaveFailed => (Games ?? new List<BulkGameResultModel>()).Count(x => x.Status == "saveFailed");
+        public int Remaining => (Games ?? new List<BulkGameResultModel>()).Count(x => x.Status == "pending" || x.Status == "running");
+    }
+
+    public class SimpleVdfNode
+    {
+        public string Name { get; set; }
+        public object Value { get; set; }
+        public List<SimpleVdfNode> Children { get; } = new List<SimpleVdfNode>();
+
+        public SimpleVdfNode this[string key] =>
+            Children.FirstOrDefault(c => string.Equals(c.Name, key, StringComparison.OrdinalIgnoreCase)) ?? new SimpleVdfNode();
+
+        public string AsString(string def = "") => Value?.ToString() ?? def;
+        public int AsInt(int def = 0) => Value is int i ? i : (int.TryParse(Value?.ToString(), out int p) ? p : def);
+
+        public static SimpleVdfNode LoadBinary(string path)
+        {
+            using (var fs = File.OpenRead(path))
+            using (var br = new BinaryReader(fs, Encoding.UTF8))
+            {
+                var root = new SimpleVdfNode { Name = "root" };
+                ReadNode(br, root);
+                return root;
+            }
+        }
+
+        private static void ReadNode(BinaryReader br, SimpleVdfNode parent)
+        {
+            while (br.BaseStream.Position < br.BaseStream.Length)
+            {
+                byte type = br.ReadByte();
+                if (type == 8) break;
+
+                string key = ReadNullTermString(br);
+                var child = new SimpleVdfNode { Name = key };
+
+                switch (type)
+                {
+                    case 0: ReadNode(br, child); break;
+                    case 1: child.Value = ReadNullTermString(br); break;
+                    case 2:
+                    case 4:
+                    case 6: child.Value = br.ReadInt32(); break;
+                    case 3: child.Value = br.ReadSingle(); break;
+                    case 5: child.Value = ReadWideString(br); break;
+                    case 7: child.Value = br.ReadUInt64(); break;
+                    case 10: child.Value = br.ReadInt64(); break;
+                    default: return;
+                }
+                parent.Children.Add(child);
+            }
+        }
+
+        private static string ReadNullTermString(BinaryReader br)
+        {
+            var bytes = new List<byte>();
+            byte b;
+            while (br.BaseStream.Position < br.BaseStream.Length && (b = br.ReadByte()) != 0)
+                bytes.Add(b);
+            return Encoding.UTF8.GetString(bytes.ToArray());
+        }
+
+        private static string ReadWideString(BinaryReader br)
+        {
+            var bytes = new List<byte>();
+            while (br.BaseStream.Position + 1 < br.BaseStream.Length)
+            {
+                byte b1 = br.ReadByte();
+                byte b2 = br.ReadByte();
+                if (b1 == 0 && b2 == 0) break;
+                bytes.Add(b1);
+                bytes.Add(b2);
+            }
+            return Encoding.Unicode.GetString(bytes.ToArray());
+        }
+    }
+
+    public partial class MainWindow : Window
+    {
+        private const string AppVersion = "2.0.2-webui";
+        private static readonly HttpClient _http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)]
+        private static extern uint SetThreadExecutionState(uint esFlags);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct NativePoint { public int X; public int Y; }
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr MonitorFromPoint(NativePoint point, uint flags);
+
+        [DllImport("shcore.dll")]
+        private static extern int GetDpiForMonitor(IntPtr monitor, int dpiType, out uint dpiX, out uint dpiY);
+        private const uint ES_CONTINUOUS = 0x80000000;
+        private const uint ES_SYSTEM_REQUIRED = 0x00000001;
+
+        private readonly JavaScriptSerializer _json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+        private readonly Random _rng = new Random();
+        private static readonly UTF8Encoding Utf8NoBom = new UTF8Encoding(false);
+        private readonly string _settingsPath;
+        private readonly string _libraryCachePath;
+        private readonly string _backupDir;
+        private readonly string _scheduleDir;
+        private readonly string _schedulePath;
+        private readonly string _historyPath;
+        private readonly string _bulkQueuePath;
+        private readonly string _bulkLogPath;
+        private static readonly object BulkLogSync = new object();
+        private readonly SemaphoreSlim _syncGate = new SemaphoreSlim(1, 1);
+
+        private WebView2 _webView;
+        private bool _webReady;
+        private bool _isClosing;
+        private readonly AsfIntegration _asfIntegration = new AsfIntegration(App.AppLocalDir);
+        private readonly CancellationTokenSource _asfLifetime = new CancellationTokenSource();
+        private Task<Sam.SteamActivity.ActivityResult> _asfOperation;
+        private bool _openingGame;
+        private ulong? _reservedSteamAccount;
+        private bool _allowClose;
+        private bool _isHubWindow;
+        private string _parentCloseEventName = "";
+        private EventWaitHandle _parentCloseSignal;
+        private DispatcherTimer _parentCloseMonitor;
+        private readonly List<Process> _childGameProcesses = new List<Process>();
+
+        private AppSettingsModel _settings = new AppSettingsModel();
+        private readonly List<LibraryGameEntry> _library = new List<LibraryGameEntry>();
+        private readonly List<AchievementItem> _allItems = new List<AchievementItem>();
+        private SteamProfileStats _profileStats = new SteamProfileStats();
+        private readonly List<ChainItemModel> _chain = new List<ChainItemModel>();
+        private readonly List<SchedulerScheduleModel> _schedules = new List<SchedulerScheduleModel>();
+        private readonly List<SchedulerHistoryModel> _history = new List<SchedulerHistoryModel>();
+        private BulkQueueModel _bulkQueue = new BulkQueueModel();
+        private readonly HashSet<uint> _selectedLibraryGames = new HashSet<uint>();
+        private bool _bulkPauseRequested;
+        private TaskCompletionSource<bool> _bulkPauseTcs;
+        private bool _closeAfterBulkQueue;
+        private bool _bulkRunnerActive;
+        private bool _bulkPersistenceFailed;
+        private bool _bulkWorkerMode;
+        private string _bulkWorkerOperation = "";
+        private string _bulkWorkerResultPath = "";
+        private bool _lastStatsReceived;
+        private int _lastSchedulerSetFailures;
+        private int _lastSchedulerStoreFailures;
+
+        private Client _steamClient;
+        private UserStatsReceived _statsCallback;
+        private TaskCompletionSource<bool> _statsTcs;
+        private bool _steamConnected;
+        private bool _steamOfflineStateSent;
+        private int _steamProcessState = -1;
+        private readonly CancellationTokenSource _steamMonitorCts = new CancellationTokenSource();
+        private Task _steamMonitorTask;
+        private CancellationTokenSource _steamProfileRequestCts;
+        private CancellationTokenSource _librarySyncCts;
+        private CancellationTokenSource _profileStatsCts;
+        private CancellationTokenSource _rarityRequestCts;
+        private ulong _profileHeaderSteamIdLoading;
+        private DateTime _nextProfileHeaderRetryUtc = DateTime.MinValue;
+        private ulong _steamId;
+        private ulong _startupSteamAccountId;
+        private string _persona = "Steam";
+        private string _personaAvatar = "";
+
+        private uint _activeAppId;
+        private string _activeGameName = "";
+        private string _workerPlanPath = "";
+        private bool _schemaMissing;
+        private string _schemaPath = "";
+        private string _statusText = "Готово к работе";
+        private string _planSummaryText = "Выбрано: 0 достижений";
+
+        private bool _isRunning;
+        private bool _chainRunning;
+        private int _chainActiveIndex = -1;
+        private CancellationTokenSource _runCts;
+        private CancellationTokenSource _chainCts;
+        private Process _activeChainProcess;
+        private readonly SemaphoreSlim _chainPauseGate = new SemaphoreSlim(1, 1);
+        private bool _chainPaused;
+        private bool _chainFarmStopRequested;
+        private bool _chainSkipRequested;
+        private string _activeScheduleName = "";
+
+        private readonly DispatcherTimer _steamCallbackTimer;
+
+        public MainWindow()
+        {
+            InitializeComponent();
+
+            _settingsPath = Path.Combine(App.AppLocalDir, "settings.json");
+            _libraryCachePath = Path.Combine(App.AppLocalDir, "library_cache.json");
+            _backupDir = Path.Combine(App.AppLocalDir, "backups");
+            _scheduleDir = Path.Combine(App.AppLocalDir, "schedules");
+            _schedulePath = Path.Combine(App.AppLocalDir, "scheduler.json");
+            _historyPath = Path.Combine(App.AppLocalDir, "scheduler_history.json");
+            _bulkQueuePath = Path.Combine(App.AppLocalDir, "bulk_queue.json");
+            _bulkLogPath = Path.Combine(App.AppLocalDir, "bulk_processing.log");
+            Directory.CreateDirectory(App.AppLocalDir);
+            Directory.CreateDirectory(_backupDir);
+            Directory.CreateDirectory(_scheduleDir);
+
+            try { ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12; } catch { }
+
+            LoadSettings();
+            LoadLibraryCache();
+            ParseStartupArgs();
+            if (_activeAppId == 0 && !string.IsNullOrWhiteSpace(_workerPlanPath))
+            {
+                try
+                {
+                    var plan = _json.Deserialize<PlanFileModel>(File.ReadAllText(_workerPlanPath, Encoding.UTF8));
+                    if (plan != null) _activeAppId = plan.AppId;
+                }
+                catch (Exception ex) { App.LogError("Read worker plan", ex); }
+            }
+            if (_bulkWorkerMode)
+            {
+                WindowState = WindowState.Minimized;
+                ShowInTaskbar = false;
+                ShowActivated = false;
+            }
+            LoadSchedulerData();
+            LoadBulkQueue();
+
+            _steamCallbackTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+            _steamCallbackTimer.Tick += delegate
+            {
+                try { _steamClient?.RunCallbacks(false); }
+                catch (Exception ex) { HandleSteamCallbackFailure(ex); }
+            };
+
+            if (!string.IsNullOrWhiteSpace(_parentCloseEventName))
+            {
+                try
+                {
+                    _parentCloseSignal = EventWaitHandle.OpenExisting(_parentCloseEventName);
+                    _parentCloseMonitor = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+                    _parentCloseMonitor.Tick += delegate
+                    {
+                        if (_parentCloseSignal == null || !_parentCloseSignal.WaitOne(0)) return;
+                        _parentCloseMonitor.Stop();
+                        CloseWithoutPrompt();
+                    };
+                    _parentCloseMonitor.Start();
+                }
+                catch (WaitHandleCannotBeOpenedException) { }
+                catch (Exception ex) { App.LogError("Open parent close signal", ex); }
+            }
+            else if (_activeAppId == 0 && string.IsNullOrWhiteSpace(_workerPlanPath))
+            {
+                _isHubWindow = true;
+                _parentCloseEventName = "Local\\SamModernScheduler1111-HubClose-" + Process.GetCurrentProcess().Id;
+                try { _parentCloseSignal = new EventWaitHandle(false, EventResetMode.ManualReset, _parentCloseEventName); }
+                catch (Exception ex) { App.LogError("Create hub close signal", ex); }
+            }
+            Loaded += OnWindowLoaded;
+            Closing += OnWindowClosing;
+            Closing += DrainAsfOnClosing;
+            Closed += OnWindowClosed;
+            SystemEvents.SessionEnding += OnSystemSessionEnding;
+        }
+private void LogBulkActivity(string category, string message)
+        {
+            try
+            {
+                string line = DateTime.Now.ToString("o", CultureInfo.InvariantCulture) + "\t" + category + "\t" + (message ?? "") + Environment.NewLine;
+                lock (BulkLogSync) File.AppendAllText(_bulkLogPath, line, Utf8NoBom);
+            }
+            catch (Exception ex)
+            {
+                App.LogError("LogBulkActivity", ex);
+            }
+        }
+
+        private void ParseStartupArgs()
+        {
+            string[] args = Environment.GetCommandLineArgs();
+            for (int i = 1; i < args.Length; i++)
+            {
+                if (string.Equals(args[i], "--worker", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                {
+                    _workerPlanPath = args[++i];
+                }
+                else if (string.Equals(args[i], "--parent-close-event", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                {
+                    _parentCloseEventName = args[++i];
+                }
+                else if (string.Equals(args[i], "--steam-account", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                {
+                    ulong.TryParse(args[++i], NumberStyles.None, CultureInfo.InvariantCulture, out _startupSteamAccountId);
+                }
+                else if (string.Equals(args[i], "--bulk-worker", StringComparison.OrdinalIgnoreCase))
+                {
+                    _bulkWorkerMode = true;
+                }
+                else if (string.Equals(args[i], "--bulk-operation", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                {
+                    _bulkWorkerOperation = args[++i];
+                }
+                else if (string.Equals(args[i], "--bulk-result", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                {
+                    _bulkWorkerResultPath = args[++i];
+                }
+                else if (uint.TryParse(args[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out uint appId) && appId > 0)
+                {
+                    _activeAppId = appId;
+                }
+            }
+
+        }
+
+        private async void OnWindowLoaded(object sender, RoutedEventArgs e)
+        {
+            RestoreWindowBounds();
+            StartSteamMonitor();
+            try
+            {
+                await InitializeModernWebViewAsync();
+            }
+            catch (Exception ex)
+            {
+                App.LogError("InitializeModernWebViewAsync", ex);
+                bool english = string.Equals(_settings.Language, "english", StringComparison.OrdinalIgnoreCase);
+                MessageBox.Show((english ? "Could not initialize WebView2:\n" : "Не удалось инициализировать WebView2:\n") + ex.Message,
+                    english ? "WebView2 error" : "Ошибка WebView2",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private void OnWindowClosing(object sender, System.ComponentModel.CancelEventArgs e)
+        {
+            if (_allowClose) return;
+
+            bool isGameWindow = _activeAppId > 0 || !string.IsNullOrWhiteSpace(_workerPlanPath);
+            bool hasChildWindows = _isHubWindow && GetActiveChildGameProcesses().Count > 0;
+            bool hasActiveTasks = _isRunning || _chainRunning || _activeChainProcess != null
+                || _bulkQueue.Status == "running" || _bulkQueue.Status == "pausing"
+                || !string.IsNullOrWhiteSpace(_workerPlanPath);
+
+            if (!isGameWindow && !hasChildWindows && !hasActiveTasks) return;
+
+            bool english = string.Equals(_settings.Language, "english", StringComparison.OrdinalIgnoreCase);
+            string message = isGameWindow
+                ? (english
+                    ? "Closing this window stops its tasks and ends only this game session. The main menu will stay open. Continue?"
+                    : "Закрытие этого окна остановит его задачи и завершит только текущую игровую сессию. Главное меню останется открытым. Продолжить?")
+                : (english
+                    ? "Closing the main menu stops all tasks and closes every open achievements window. Continue?"
+                    : "Закрытие главного меню завершит все задачи и закроет открытые окна достижений. Продолжить?");
+            var result = MessageBox.Show(message, english ? "Exit" : "Завершение процесса", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            if (result != MessageBoxResult.Yes)
+            {
+                e.Cancel = true;
+                return;
+            }
+
+            if (!isGameWindow && (_bulkQueue.Status == "running" || _bulkQueue.Status == "pausing"))
+            {
+                e.Cancel = true;
+                _closeAfterBulkQueue = true;
+                HandleStopBulkQueue();
+                return;
+            }
+
+            _allowClose = true;
+            if (_isHubWindow && _parentCloseSignal != null)
+            {
+                try { _parentCloseSignal.Set(); } catch { }
+            }
+            StopActiveSchedulerAndSession(resetGameState: false);
+        }
+
+        private void CloseWithoutPrompt()
+        {
+            _allowClose = true;
+            Close();
+        }
+
+        private bool _drainingAsf;
+
+        private async void DrainAsfOnClosing(object sender, System.ComponentModel.CancelEventArgs e)
+        {
+            if (e.Cancel || _allowClose) return;
+            bool operationPending = _asfOperation != null && !_asfOperation.IsCompleted;
+            var asfSettings = _asfIntegration.Load();
+            bool processOwned = _asfIntegration.GetAsfProcessStatus() == "ASF запущен из SAM";
+            bool stopAsf = processOwned && !asfSettings.LeaveRunningOnSamClose;
+            if (!operationPending && !stopAsf) return;
+            e.Cancel = true;
+            if (_drainingAsf) return;
+            _drainingAsf = true;
+            _allowClose = true;
+            _asfLifetime.Cancel();
+            StopActiveSchedulerAndSession(resetGameState: false);
+            try { if (operationPending) await _asfOperation; }
+            catch (Exception ex) { System.Diagnostics.Debug.WriteLine("ASF shutdown: " + ex.GetType().Name); }
+            if (stopAsf)
+            {
+                try { await _asfIntegration.StopAsfProcessAsync(asfSettings, CancellationToken.None); }
+                catch (Exception ex) { System.Diagnostics.Debug.WriteLine("ASF process shutdown: " + ex.GetType().Name); }
+            }
+            _ = Dispatcher.BeginInvoke(new Action(CloseWithoutPrompt));
+        }
+
+        private void OnWindowClosed(object sender, EventArgs e)
+        {
+            _isClosing = true;
+            _gameProcessExitMonitor?.Stop();
+            try { SystemEvents.SessionEnding -= OnSystemSessionEnding; } catch { }
+            CancelSteamOperations();
+            try { StopActiveSchedulerAndSession(resetGameState: true); } catch { }
+            _asfLifetime.Cancel();
+            var pending = _asfOperation;
+            if (pending == null) _asfIntegration.Dispose();
+            else pending.ContinueWith(_ => _asfIntegration.Dispose(), TaskScheduler.Default);
+            try { _steamMonitorCts.Cancel(); } catch { }
+            try { _profileStatsCts?.Cancel(); } catch { }
+            try { _rarityRequestCts?.Cancel(); } catch { }
+            try { _steamCallbackTimer.Stop(); } catch { }
+            try { _parentCloseMonitor?.Stop(); } catch { }
+            try { SetThreadExecutionState(ES_CONTINUOUS); } catch { }
+            SaveWindowBounds();
+            try { SaveSettings(); } catch { }
+
+            var webView = _webView;
+            _webView = null;
+            try { webView?.Dispose(); } catch { }
+            try { _parentCloseSignal?.Dispose(); } catch { }
+            _parentCloseSignal = null;
+            foreach (var child in _childGameProcesses)
+                try { child.Dispose(); } catch { }
+            _childGameProcesses.Clear();
+        }
+
+        private void OnSystemSessionEnding(object sender, SessionEndingEventArgs e)
+        {
+            _allowClose = true;
+        }
+
+        private void RestoreWindowBounds()
+        {
+            try
+            {
+                var screens = Screen.AllScreens;
+                if (screens == null || screens.Length == 0) return;
+                var savedLeft = _settings.WindowLeft;
+                var savedTop = _settings.WindowTop;
+                var savedWidth = _settings.WindowWidth;
+                var savedHeight = _settings.WindowHeight;
+                bool hasSavedBounds = _settings.WindowBoundsSaved && savedWidth > 0 && savedHeight > 0;
+                var areas = screens.Select(s =>
+                {
+                    GetScreenWorkingAreaDip(s, out double areaLeft, out double areaTop, out double areaWidth, out double areaHeight);
+                    return new { Screen = s, Left = areaLeft, Top = areaTop, Width = areaWidth, Height = areaHeight };
+                }).ToList();
+                var target = areas.FirstOrDefault(a => hasSavedBounds
+                    && savedLeft < a.Left + a.Width && savedTop < a.Top + a.Height
+                    && savedLeft + Math.Max(1, savedWidth) > a.Left
+                    && savedTop + Math.Max(1, savedHeight) > a.Top)
+                    ?? areas.FirstOrDefault(a => a.Screen.Primary) ?? areas[0];
+                MinWidth = Math.Min(960, Math.Max(480, target.Width));
+                MinHeight = Math.Min(640, Math.Max(360, target.Height));
+                double width = hasSavedBounds && savedWidth >= MinWidth ? savedWidth : Math.Min(1360, target.Width * .88);
+                double height = hasSavedBounds && savedHeight >= MinHeight ? savedHeight : Math.Min(860, target.Height * .88);
+                Width = Math.Min(width, target.Width);
+                Height = Math.Min(height, target.Height);
+                Left = hasSavedBounds ? Math.Max(target.Left, Math.Min(savedLeft, target.Left + target.Width - Width)) : target.Left + (target.Width - Width) / 2;
+                Top = hasSavedBounds ? Math.Max(target.Top, Math.Min(savedTop, target.Top + target.Height - Height)) : target.Top + (target.Height - Height) / 2;
+                WindowState = _bulkWorkerMode ? WindowState.Minimized : (_settings.WindowMaximized ? WindowState.Maximized : WindowState.Normal);
+            }
+            catch (Exception ex) { App.LogError("RestoreWindowBounds", ex); }
+        }
+
+        private static void GetScreenWorkingAreaDip(Screen screen, out double left, out double top, out double width, out double height)
+        {
+            double scaleX = 1, scaleY = 1;
+            try
+            {
+                var bounds = screen.Bounds;
+                var point = new NativePoint { X = bounds.Left + bounds.Width / 2, Y = bounds.Top + bounds.Height / 2 };
+                IntPtr monitor = MonitorFromPoint(point, 2);
+                if (monitor != IntPtr.Zero && GetDpiForMonitor(monitor, 0, out uint dpiX, out uint dpiY) == 0)
+                {
+                    if (dpiX > 0) scaleX = dpiX / 96.0;
+                    if (dpiY > 0) scaleY = dpiY / 96.0;
+                }
+            }
+            catch { }
+            var area = screen.WorkingArea;
+            left = area.Left / scaleX;
+            top = area.Top / scaleY;
+            width = area.Width / scaleX;
+            height = area.Height / scaleY;
+        }
+
+        private void SaveWindowBounds()
+        {
+            if (!_isHubWindow || WindowState == WindowState.Minimized) return;
+            try
+            {
+                _settings.WindowMaximized = WindowState == WindowState.Maximized;
+                if (!_settings.WindowMaximized)
+                {
+                    _settings.WindowLeft = Left;
+                    _settings.WindowTop = Top;
+                    _settings.WindowWidth = Width;
+                    _settings.WindowHeight = Height;
+                    _settings.WindowBoundsSaved = true;
+                }
+            }
+            catch (Exception ex) { App.LogError("SaveWindowBounds", ex); }
+        }
+
+        private void StopActiveSchedulerAndSession(bool resetGameState)
+        {
+            try { _runCts?.Cancel(); } catch { }
+            try { _chainCts?.Cancel(); } catch { }
+            TerminateActiveChainProcess();
+            _runCts = null;
+            _chainCts = null;
+            _isRunning = false;
+            _chainRunning = false;
+            _chainActiveIndex = -1;
+            SetThreadExecutionState(ES_CONTINUOUS);
+
+            DisposeSteamClient();
+
+            if (resetGameState)
+            {
+                _activeAppId = 0;
+                _activeGameName = "";
+                _allItems.Clear();
+            }
+        }
+
+        private void LaunchSeparateGameWindow(uint appId)
+        {
+            if (appId == 0) return;
+            if (!IsSteamClientRunning())
+            {
+                SendToast("error", "Для открытия окна достижений запустите клиент Steam.");
+                return;
+            }
+
+            try
+            {
+                string exePath = Process.GetCurrentProcess().MainModule?.FileName;
+                if (string.IsNullOrEmpty(exePath) || !File.Exists(exePath))
+                {
+                    SendToast("error", "Не удалось определить путь к исполняемому файлу.");
+                    return;
+                }
+
+                var psi = new ProcessStartInfo
+                {
+                    FileName = exePath,
+                    Arguments = appId.ToString(CultureInfo.InvariantCulture)
+                        + SteamAccountArgument()
+                        + (_isHubWindow && !string.IsNullOrWhiteSpace(_parentCloseEventName)
+                            ? " --parent-close-event " + QuoteProcessArgument(_parentCloseEventName)
+                            : ""),
+                    UseShellExecute = false
+                };
+                Process child = Process.Start(psi);
+                if (_isHubWindow && child != null) _childGameProcesses.Add(child);
+                SendToast("info", $"Открыто окно игры (AppID {appId}).");
+            }
+            catch (Exception ex)
+            {
+                App.LogError("LaunchSeparateGameWindow", ex);
+                SendToast("error", "Не удалось открыть окно игры: " + ex.Message);
+            }
+        }
+
+        private List<Process> GetActiveChildGameProcesses()
+        {
+            _childGameProcesses.RemoveAll(process =>
+            {
+                try
+                {
+                    if (!process.HasExited) return false;
+                    process.Dispose();
+                }
+                catch { }
+                return true;
+            });
+            return _childGameProcesses;
+        }
+
+        private void RestartApplicationWindow()
+        {
+            try
+            {
+                SaveWindowBounds();
+                SaveSettings();
+                string exePath = Process.GetCurrentProcess().MainModule?.FileName;
+                if (!string.IsNullOrEmpty(exePath) && File.Exists(exePath))
+                {
+                    string args = _activeAppId > 0 ? _activeAppId.ToString(CultureInfo.InvariantCulture) : "";
+                    args += SteamAccountArgument();
+                    if (_activeAppId > 0 && !string.IsNullOrWhiteSpace(_parentCloseEventName))
+                        args += " --parent-close-event " + QuoteProcessArgument(_parentCloseEventName);
+                    Process.Start(exePath, args);
+                }
+            }
+            catch (Exception ex)
+            {
+                App.LogError("RestartApplicationWindow", ex);
+            }
+            finally
+            {
+                _allowClose = true;
+                Application.Current?.Shutdown();
+            }
+        }
+
+        private async Task InitializeModernWebViewAsync()
+        {
+            _webView = new WebView2();
+            Content = _webView;
+
+            string userDataFolder = Path.Combine(App.AppLocalDir, "WebView2");
+            Directory.CreateDirectory(userDataFolder);
+
+            var env = await CoreWebView2Environment.CreateAsync(null, userDataFolder);
+            await _webView.EnsureCoreWebView2Async(env);
+
+            var core = _webView.CoreWebView2;
+            core.Settings.AreDevToolsEnabled = true;
+            core.Settings.AreDefaultContextMenusEnabled = true;
+            core.WebMessageReceived += OnWebMessageReceived;
+
+            string webUiDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "WebUI");
+            if (!Directory.Exists(webUiDir))
+                throw new DirectoryNotFoundException("Папка WebUI не найдена: " + webUiDir);
+
+            core.SetVirtualHostNameToFolderMapping(
+                "app.local",
+                webUiDir,
+                CoreWebView2HostResourceAccessKind.Allow);
+
+            var startupTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
+            bool startupFailureShown = false;
+            Action<string> showStartupError = reason =>
+            {
+                if (_webReady || _isClosing || startupFailureShown) return;
+                startupFailureShown = true;
+                startupTimer.Stop();
+                App.LogError("WebView2 startup", new InvalidOperationException(reason));
+                MessageBox.Show(AsfPageText(
+                    "Встроенный интерфейс SAM не загрузился. Перезапустите приложение. Причина: ",
+                    "The SAM interface failed to load. Restart the application. Reason: ") + reason,
+                    "SAM / WebView2", MessageBoxButton.OK, MessageBoxImage.Error);
+            };
+            startupTimer.Tick += (s, e) =>
+            {
+                startupTimer.Stop();
+                showStartupError(AsfPageText("нет ответа от интерфейса", "the interface did not respond"));
+            };
+            Closed += (s, e) => startupTimer.Stop();
+            core.NavigationCompleted += (s, e) =>
+            {
+                if (!e.IsSuccess) showStartupError(e.WebErrorStatus.ToString());
+            };
+            startupTimer.Start();
+            core.Navigate("https://app.local/index.html");
+        }
+
+        private void PostJson(object payload)
+        {
+            if (_isClosing || !_webReady || _webView == null || _webView.CoreWebView2 == null)
+                return;
+
+            string json;
+            try
+            {
+                json = _json.Serialize(payload);
+            }
+            catch (Exception ex)
+            {
+                App.LogError("PostJson Serialize", ex);
+                return;
+            }
+
+            if (Dispatcher.CheckAccess())
+            {
+                try { _webView.CoreWebView2.PostWebMessageAsJson(json); } catch { }
+            }
+            else
+            {
+                try
+                {
+                    Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        if (!_isClosing && _webView != null && _webView.CoreWebView2 != null)
+                        {
+                            try { _webView.CoreWebView2.PostWebMessageAsJson(json); } catch { }
+                        }
+                    }));
+                }
+                catch { }
+            }
+        }
+
+        private void SendToast(string kind, string text)
+        {
+            PostJson(new { type = "toast", kind = kind, text = text });
+        }
+
+        private void SendProgress(string mode, bool running, int current, int total)
+        {
+            PostJson(new
+            {
+                type = "progress",
+                mode = mode,
+                running = running,
+                current = current,
+                total = total
+            });
+        }
+
+        private void SendState()
+        {
+            int installed = _library.Count(x => x.IsInstalled);
+            int owned = _library.Count(x => x.IsOwned);
+            int totalAch = _allItems.Count;
+            int unlockedAch = _allItems.Count(x => x.IsAlreadyUnlocked);
+            int hiddenAch = _allItems.Count(x => x.IsHidden);
+            bool steamScanning = !_steamConnected && Volatile.Read(ref _steamProcessState) == 1;
+
+            PostJson(new
+            {
+                type = "state",
+                isGameMode = _activeAppId > 0,
+                activeAppId = _activeAppId,
+                steamConnected = _steamConnected,
+                steamScanning = steamScanning,
+                steamId = _steamId > 0 ? _steamId.ToString(CultureInfo.InvariantCulture) : "",
+                persona = _persona,
+                personaAvatar = _personaAvatar,
+                totalGames = _library.Count,
+                installedGames = installed,
+                ownedGames = owned,
+                totalAch = totalAch,
+                unlockedAch = unlockedAch,
+                hiddenAch = hiddenAch,
+                chainIndex = _chainActiveIndex,
+                chainTotal = _chain.Count,
+                status = _statusText,
+                version = AppVersion,
+                appLocalDir = App.AppLocalDir,
+                settings = new
+                {
+                    bgTheme = _settings.BgTheme,
+                    accentColor = _settings.AccentColor,
+                    fontFamily = _settings.FontFamily,
+                    cornerRadius = _settings.CornerRadius,
+                    density = _settings.Density,
+                    language = _settings.Language,
+                    maskSpoilers = _settings.MaskSpoilers
+                }
+            });
+        }
+
+        private void SendLibrary()
+        {
+            var items = _library
+                .OrderByDescending(g => g.IsInstalled)
+                .ThenByDescending(g => g.IsOwned)
+                .ThenBy(g => g.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(g => new
+                {
+                    appId = g.AppId,
+                    name = string.IsNullOrWhiteSpace(g.Name) ? ("AppID " + g.AppId) : g.Name,
+                    isInstalled = g.IsInstalled,
+                    isOwned = g.IsOwned,
+                    playtimeMinutes = g.PlaytimeMinutes,
+                    lastPlayed = g.LastPlayed,
+                    achievementsUnlocked = g.AchievementStatsReliable ? g.AchievementsUnlocked : null,
+                    achievementsTotal = g.AchievementsTotal,
+                    achievementStatsUpdatedAt = g.AchievementStatsUpdatedAt,
+                    isBulkSelected = _selectedLibraryGames.Contains(g.AppId)
+                })
+                .ToList();
+
+            PostJson(new
+            {
+                type = "library",
+                items = items
+            });
+        }
+
+        private void SendBulkState()
+        {
+            var queue = _bulkQueue ?? new BulkQueueModel();
+            var current = queue.CurrentIndex >= 0 && queue.CurrentIndex < queue.Total ? queue.Games[queue.CurrentIndex] : null;
+            PostJson(new
+            {
+                type = "bulkQueue",
+                operation = queue.Operation,
+                status = queue.Status,
+                workerStatus = queue.WorkerStatus,
+                total = queue.Total,
+                succeeded = queue.Succeeded,
+                skipped = queue.Skipped,
+                errors = queue.Errors,
+                statsUnavailable = queue.StatsUnavailable,
+                saveFailed = queue.SaveFailed,
+                remaining = queue.Remaining,
+                currentIndex = queue.CurrentIndex,
+                appId = current?.AppId ?? 0,
+                gameName = current?.GameName ?? "",
+                results = queue.Games ?? new List<BulkGameResultModel>()
+            });
+        }
+
+        private string FormatDelay(int seconds)
+        {
+            seconds = Math.Max(0, seconds);
+            var delay = TimeSpan.FromSeconds(seconds);
+            return delay.TotalHours >= 1
+                ? $"{(int)delay.TotalHours:00}:{delay.Minutes:00}:{delay.Seconds:00}"
+                : $"{(int)delay.TotalMinutes:00}:{delay.Seconds:00}";
+        }
+
+        private static bool TryParseDelaySeconds(string raw, out int seconds)
+        {
+            seconds = 0;
+            if (string.IsNullOrWhiteSpace(raw)) return false;
+
+            string[] parts = raw.Trim().Split(':');
+            int first;
+            int second;
+            int third;
+            try
+            {
+                if (parts.Length == 2
+                    && int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out first)
+                    && int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out second)
+                    && second < 60)
+                {
+                    seconds = checked(first * 60 + second);
+                    return true;
+                }
+
+                if (parts.Length == 3
+                    && int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out first)
+                    && int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out second)
+                    && int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out third)
+                    && second < 60 && third < 60)
+                {
+                    seconds = checked(first * 3600 + second * 60 + third);
+                    return true;
+                }
+            }
+            catch (OverflowException)
+            {
+                seconds = 0;
+            }
+
+            return false;
+        }
+
+        private void SendAchievements()
+        {
+            RecalculateTimeline();
+
+            var items = _allItems.Select(a => new
+            {
+                apiName = a.Id,
+                name = a.Name,
+                description = a.Description,
+                iconUnlockedHash = a.IconNormal,
+                iconLockedHash = a.IconLocked,
+                isHidden = a.IsHidden,
+                isSpoilerRevealed = a.SpoilerRevealed,
+                isUnlocked = a.IsAlreadyUnlocked,
+                isSelected = a.IsSelected,
+                globalPercent = a.GlobalPercent,
+                delayText = FormatDelay(a.DelaySeconds),
+                exactTime = a.ExactTimeInput,
+                queueOrder = a.QueueOrder.HasValue ? "#" + a.QueueOrder.Value.ToString(CultureInfo.InvariantCulture) : "—",
+                status = a.StatusText,
+                statusKind = a.StatusKind
+            }).ToList();
+
+            PostJson(new
+            {
+                type = "achievements",
+                appId = _activeAppId,
+                gameName = _activeGameName,
+                schemaMissing = _schemaMissing,
+                schemaPath = _schemaPath,
+                summary = _planSummaryText,
+                items = items
+            });
+        }
+
+        private void SendTimeline()
+        {
+            RecalculateTimeline();
+
+            var rows = _allItems.Select(a => new
+            {
+                apiName = a.Id,
+                isSelected = a.IsSelected,
+                queueOrder = a.QueueOrder.HasValue ? "#" + a.QueueOrder.Value.ToString(CultureInfo.InvariantCulture) : "—",
+                status = a.StatusText,
+                statusKind = a.StatusKind,
+                delayText = FormatDelay(a.DelaySeconds),
+                exactTime = a.ExactTimeInput
+            }).ToList();
+
+            PostJson(new
+            {
+                type = "timeline",
+                summary = _planSummaryText,
+                rows = rows
+            });
+        }
+
+        private void SendRowStatus(AchievementItem a)
+        {
+            PostJson(new
+            {
+                type = "rowStatus",
+                apiName = a.Id,
+                status = a.StatusText,
+                statusKind = a.StatusKind,
+                isUnlocked = a.IsAlreadyUnlocked,
+                isSelected = a.IsSelected,
+                isSpoilerRevealed = a.SpoilerRevealed
+            });
+        }
+
+        private void SendChain()
+        {
+            var items = _chain.Select(c => new
+            {
+                path = c.FilePath,
+                fileName = string.IsNullOrWhiteSpace(c.Name) ? Path.GetFileName(c.FilePath) : c.Name,
+                appId = c.AppId,
+                gameName = c.GameName,
+                itemsCount = c.Count,
+                status = c.Status,
+                estimatedSeconds = c.EstimatedSeconds
+            }).ToList();
+
+            var schedules = _schedules.Select(s => new
+            {
+                id = s.Id,
+                name = s.Name,
+                mode = s.Mode,
+                appIds = string.Join(", ", (s.Items ?? new List<ChainItemModel>()).Where(x => x != null).Select(x => x.AppId).Distinct()),
+                createdAt = s.CreatedAt,
+                updatedAt = s.UpdatedAt,
+                itemCount = s.Items.Count,
+                estimatedSeconds = s.Items.Sum(x => x.EstimatedSeconds)
+            }).ToList();
+
+            var history = _history.Take(30).Select(h => new
+            {
+                scheduleName = h.ScheduleName,
+                taskName = h.TaskName,
+                status = h.Status,
+                finishedAt = h.FinishedAt,
+                details = h.Details
+            }).ToList();
+
+            int remaining = _chain.Skip(Math.Max(0, _chainActiveIndex)).Sum(x => x.EstimatedSeconds);
+            string nextTask = _chainActiveIndex >= 0 && _chainActiveIndex < _chain.Count
+                ? (_chain[_chainActiveIndex].Name ?? _chain[_chainActiveIndex].GameName)
+                : "";
+
+            PostJson(new
+            {
+                type = "chain",
+                running = _chainRunning,
+                paused = _chainPaused,
+                activeIndex = _chainActiveIndex,
+                nextTask = nextTask,
+                remainingSeconds = remaining,
+                items = items,
+                schedules = schedules,
+                history = history
+            });
+        }
+
+        private async void OnWebMessageReceived(object sender, CoreWebView2WebMessageReceivedEventArgs e)
+        {
+            try
+            {
+                var msg = _json.Deserialize<Dictionary<string, object>>(e.WebMessageAsJson);
+                if (msg == null) return;
+
+                string cmd = GetString(msg, "command");
+
+                switch (cmd)
+                {
+                    case "ready":
+                        _webReady = true;
+                        if (_activeAppId == 0 && !string.IsNullOrWhiteSpace(_workerPlanPath))
+                        {
+                            _allowClose = true;
+                            Application.Current.Shutdown(1);
+                            break;
+                        }
+                        LoadSettings();
+                        RefreshSteamAccountStatus();
+                        SendState();
+                        SendProfileStats();
+                        SendLibrary();
+                        SendChain();
+                        SendBulkState();
+
+                        if (_activeAppId > 0)
+                        {
+                            if (!IsSteamClientRunning())
+                            {
+                                SendToast("error", "Для работы окон достижений запустите клиент Steam.");
+                                if (_bulkWorkerMode) await HandleBulkWorkerAsync();
+                                else if (!string.IsNullOrWhiteSpace(_workerPlanPath))
+                                {
+                                    _allowClose = true;
+                                    Application.Current.Shutdown(1);
+                                }
+                                break;
+                            }
+                            bool opened = await OpenGameAsync(_activeAppId);
+                            if (!opened && !_bulkWorkerMode && !string.IsNullOrWhiteSpace(_workerPlanPath))
+                            {
+                                _allowClose = true;
+                                Application.Current.Shutdown(1);
+                                break;
+                            }
+                            if (_bulkWorkerMode)
+                            {
+                                await HandleBulkWorkerAsync(opened);
+                            }
+                            else if (!string.IsNullOrWhiteSpace(_workerPlanPath))
+                            {
+                                int exitCode = 1;
+                                if (File.Exists(_workerPlanPath))
+                                {
+                                    if (await RunGameOperationAsync(() =>
+                                    {
+                                        ApplyPlanFromFile(_workerPlanPath, showToast: false);
+                                        return HandleRunSchedulerAsync();
+                                    })) exitCode = 0;
+                                }
+                                _allowClose = true;
+                                CancelSteamOperations();
+                                DisposeSteamClient();
+                                if (_asfOperation != null)
+                                {
+                                    try { await _asfOperation; }
+                                    catch (Exception ex)
+                                    {
+                                        System.Diagnostics.Debug.WriteLine("ASF worker shutdown: " + ex.GetType().Name);
+                                        exitCode = 1;
+                                    }
+                                }
+                                Application.Current.Shutdown(exitCode);
+                            }
+                        }
+                        break;
+
+                    case "syncLibrary":
+                        if (!_isHubWindow) break;
+                        if (IsBulkQueueBusy())
+                            SendToast("warn", "Дождитесь завершения массовой обработки перед синхронизацией библиотеки.");
+                        else if (!IsSteamClientRunning())
+                            SendToast("warn", "Для синхронизации библиотеки запустите клиент Steam.");
+                        else
+                        {
+                            InitializeSteamLibrarySession();
+                            RefreshSteamAccountStatus();
+                            SendState();
+                            await SyncLibraryAsync();
+                        }
+                        break;
+
+                    case "selectLibraryGame":
+                        HandleSelectLibraryGame(GetUInt(msg, "appId"), GetBool(msg, "selected"));
+                        break;
+
+                    case "selectAllLibraryGames":
+                        _selectedLibraryGames.Clear();
+                        foreach (var game in _library) _selectedLibraryGames.Add(game.AppId);
+                        SendLibrary();
+                        break;
+
+                    case "clearLibrarySelection":
+                        _selectedLibraryGames.Clear();
+                        SendLibrary();
+                        break;
+
+                    case "startBulkQueue":
+                        if (!GetBool(msg, "confirmed"))
+                            SendToast("warn", "Подтвердите предупреждение перед запуском массовой обработки.");
+                        else
+                            await HandleStartBulkQueueAsync(GetString(msg, "operation"));
+                        break;
+
+                    case "pauseBulkQueue":
+                        HandlePauseBulkQueue();
+                        break;
+
+                    case "resumeBulkQueue":
+                        HandleResumeBulkQueue();
+                        break;
+
+                    case "stopBulkQueue":
+                        HandleStopBulkQueue();
+                        break;
+
+                    case "saveBulkReport":
+                        HandleSaveBulkReport();
+                        break;
+
+                    case "openGame":
+                        uint appId = GetUInt(msg, "appId");
+                        if (appId > 0)
+                        {
+                            if (!IsSteamClientRunning())
+                            {
+                                SendToast("error", "Откройте клиент Steam перед запуском окна достижений.");
+                                break;
+                            }
+                            if (IsBulkQueueBusy())
+                            {
+                                SendToast("warn", "Дождитесь завершения массовой обработки перед открытием игры.");
+                                break;
+                            }
+                            if (_activeAppId == 0 || _activeAppId != appId)
+                                LaunchSeparateGameWindow(appId);
+                            else
+                                await OpenGameAsync(appId);
+                        }
+                        break;
+
+                    case "openHub":
+                        if (_activeAppId > 0)
+                            SendToast("warn", "Библиотека недоступна в окне игры. Закройте окно, чтобы вернуться в хаб.");
+                        else
+                        {
+                            StopActiveSchedulerAndSession(resetGameState: true);
+                            LoadSettings();
+                            _statusText = "Библиотека игр";
+                            InitializeSteamLibrarySession();
+                            SendState();
+                            SendLibrary();
+                        }
+                        break;
+
+                    case "closeGameWindow":
+                        CloseWithoutPrompt();
+                        break;
+
+                    case "toggleSpoiler":
+                        HandleToggleSpoiler(GetString(msg, "apiName"));
+                        break;
+
+                    case "moveAchievement":
+                        HandleMoveAchievement(GetString(msg, "apiName"), GetInt(msg, "dir"));
+                        break;
+
+                    case "applyPreset":
+                        HandleApplyPreset(GetString(msg, "preset"), GetString(msg, "timer"));
+                        break;
+
+                    case "selectAllLocked":
+                        foreach (var a in _allItems)
+                        {
+                            if (!a.IsAlreadyUnlocked)
+                                a.IsSelected = true;
+                        }
+                        SendAchievements();
+                        SendTimeline();
+                        break;
+
+                    case "unselectAll":
+                        foreach (var a in _allItems)
+                            a.IsSelected = false;
+                        SendAchievements();
+                        SendTimeline();
+                        break;
+
+                    case "sortAchievements":
+                        HandleSortAchievements(GetString(msg, "mode"));
+                        break;
+
+                    case "saveJson":
+                        HandleSaveJson();
+                        break;
+
+                    case "loadJson":
+                        HandleLoadJson();
+                        break;
+
+                    case "runScheduler":
+                        if (_isRunning) _runCts?.Cancel();
+                        else await RunGameOperationAsync(HandleRunSchedulerAsync);
+                        break;
+
+                    case "lockSelected":
+                        var selectedToLock = new HashSet<string>(_allItems.Where(a => a.IsSelected).Select(a => a.Id));
+                        await RunGameOperationAsync(() => HandleLockSelected(selectedToLock));
+                        break;
+
+                    case "resetAllStats":
+                        await RunGameOperationAsync(HandleResetAllStats);
+                        break;
+
+                    case "refreshGameStats":
+                        await RunGameOperationAsync(() => Task.FromResult(true));
+                        break;
+
+                    case "toggleSelect":
+                        HandleToggleSelect(GetString(msg, "apiName"), GetBool(msg, "selected"));
+                        break;
+
+                    case "setDelay":
+                        HandleSetDelay(GetString(msg, "apiName"), GetString(msg, "value"));
+                        break;
+
+                    case "setExactTime":
+                        HandleSetExactTime(GetString(msg, "apiName"), GetString(msg, "value"));
+                        break;
+
+                    case "setMaskSpoilers":
+                        _settings.MaskSpoilers = GetBool(msg, "value");
+                        SaveSettings();
+                        SendState();
+                        SendAchievements();
+                        break;
+
+                    case "addChainPlans":
+                        HandleAddChainPlans();
+                        break;
+
+                    case "clearChain":
+                        if (!_chainRunning)
+                        {
+                            _chain.Clear();
+                            _chainActiveIndex = -1;
+                            SendChain();
+                            SendState();
+                        }
+                        break;
+
+                    case "startChain":
+                        await HandleStartChainAsync();
+                        break;
+
+                    case "moveChainItem":
+                        HandleMoveChainItem(GetInt(msg, "index"), GetInt(msg, "dir"));
+                        break;
+
+                    case "removeChainItem":
+                        HandleRemoveChainItem(GetInt(msg, "index"));
+                        break;
+
+                    case "pauseChain":
+                        HandlePauseChain(GetBool(msg, "paused"));
+                        break;
+
+                    case "skipChainItem":
+                        if (_chainRunning && _chainActiveIndex >= 0 && _chainActiveIndex < _chain.Count)
+                        {
+                            _chainSkipRequested = true;
+                            TerminateActiveChainProcess();
+                            SendChain();
+                        }
+                        break;
+
+                    case "saveSchedule":
+                        HandleSaveSchedule(GetString(msg, "name"), GetString(msg, "mode"));
+                        break;
+
+                    case "loadSchedule":
+                        HandleLoadSchedule(GetString(msg, "id"));
+                        break;
+
+                    case "deleteSchedule":
+                        HandleDeleteSchedule(GetString(msg, "id"));
+                        break;
+
+                    case "retryFailed":
+                        HandleRetryFailed();
+                        break;
+
+                    case "createSimpleSchedule":
+                        HandleCreateSimpleSchedule(GetUInt(msg, "appId"), GetString(msg, "name"), GetString(msg, "delay"));
+                        break;
+
+                    case "saveSettings":
+                        HandleSaveSettings(msg);
+                        break;
+
+                    case "asfSettings":
+                        if (_isHubWindow)
+                        {
+                            new AsfSettingsDialog(_asfIntegration, _steamId) { Owner = this }.ShowDialog();
+                            await HandleAsfPageAsync("asfLoad", msg);
+                        }
+                        break;
+
+                    case "asfAuthStatus":
+                    case "asfCheck":
+                        if (_isHubWindow || (_activeAppId != 0 && !_bulkWorkerMode && string.IsNullOrEmpty(_workerPlanPath)))
+                            await SendAsfSnapshotAsync();
+                        break;
+                    case "cancelSteamWait":
+                        if (_canCancelSteamSwitch)
+                        {
+                            _canCancelSteamSwitch = false;
+                            _steamSwitchWait?.Cancel();
+                        }
+                        break;
+                    case "asfLoad":
+                    case "asfSave":
+                    case "asfControl":
+                    case "asfCancelWait":
+                    case "asfStartProcess":
+                    case "asfStopProcess":
+                    case "asfCreateBot":
+                    case "asfBotInput":
+                        if (_isHubWindow) await HandleAsfPageAsync(cmd, msg);
+                        break;
+
+                    case "openAsfConfigGuide":
+                        if (_isHubWindow)
+                        {
+                            Process.Start(new ProcessStartInfo
+                            {
+                                FileName = "https://justarchinet.github.io/ASF-WebConfigGenerator/",
+                                UseShellExecute = true
+                            });
+                        }
+                        break;
+
+                    case "asfBrowse":
+                        if (_isHubWindow)
+                        {
+                            var picker = new OpenFileDialog { Filter = "ArchiSteamFarm (ArchiSteamFarm.exe)|ArchiSteamFarm.exe", CheckFileExists = true, Title = "Выберите ArchiSteamFarm.exe" };
+                            if (picker.ShowDialog(this) == true)
+                                PostJson(new { type = "asfBrowse", path = picker.FileName });
+                        }
+                        break;
+
+                    case "resetSettings":
+                        _settings = new AppSettingsModel();
+                        SaveSettings();
+                        SendState();
+                        if (_allItems.Count > 0)
+                        {
+                            foreach (var a in _allItems) a.ApplyLanguage(_settings.Language);
+                            SendAchievements();
+                        }
+                        SendToast("info", "Настройки сброшены по умолчанию.");
+                        break;
+
+                    case "openBackupFolder":
+                        try
+                        {
+                            Directory.CreateDirectory(_backupDir);
+                            Process.Start("explorer.exe", _backupDir);
+                        }
+                        catch (Exception ex)
+                        {
+                            SendToast("error", "Не удалось открыть папку бэкапов: " + ex.Message);
+                        }
+                        break;
+                }
+            }
+            catch (Exception ex)
+            {
+                App.LogError("OnWebMessageReceived", ex);
+                SendToast("error", "Ошибка команды: " + ex.Message);
+            }
+        }
+
+        private void HandleToggleSpoiler(string apiName)
+        {
+            var item = _allItems.FirstOrDefault(x => x.Id == apiName);
+            if (item == null) return;
+            item.SpoilerRevealed = !item.SpoilerRevealed;
+            SendAchievements();
+        }
+
+        private void HandleMoveAchievement(string apiName, int dir)
+        {
+            int idx = _allItems.FindIndex(x => x.Id == apiName);
+            if (idx < 0) return;
+            int target = idx + dir;
+            if (target < 0 || target >= _allItems.Count) return;
+
+            var tmp = _allItems[idx];
+            _allItems[idx] = _allItems[target];
+            _allItems[target] = tmp;
+
+            SendAchievements();
+            SendTimeline();
+        }
+
+        private void HandleToggleSelect(string apiName, bool selected)
+        {
+            var item = _allItems.FirstOrDefault(x => x.Id == apiName);
+            if (item == null || item.IsAlreadyUnlocked) return;
+            item.IsSelected = selected;
+            SendTimeline();
+        }
+
+        private void HandleSetDelay(string apiName, string raw)
+        {
+            var item = _allItems.FirstOrDefault(x => x.Id == apiName);
+            if (item == null || item.IsAlreadyUnlocked) return;
+            if (!TryParseDelaySeconds(raw, out int seconds))
+            {
+                SendToast("warn", "Введите паузу в формате мм:сс или чч:мм:сс.");
+                SendTimeline();
+                return;
+            }
+
+            item.TargetExactTime = null;
+            item.ExactTimeInput = "";
+            item.DelaySeconds = seconds;
+            SendTimeline();
+        }
+
+        private void HandleSetExactTime(string apiName, string value)
+        {
+            var item = _allItems.FirstOrDefault(x => x.Id == apiName);
+            if (item == null || item.IsAlreadyUnlocked) return;
+
+            string input = (value ?? "").Trim();
+            if (input.Length == 0)
+            {
+                item.ExactTimeInput = "";
+                item.TargetExactTime = null;
+                SendTimeline();
+                return;
+            }
+
+            string[] parts = input.Split(':');
+            int hours = 0;
+            int minutes = 0;
+            int seconds = 0;
+            bool validTime = (parts.Length == 2 || parts.Length == 3)
+                && int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out hours)
+                && int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out minutes)
+                && (parts.Length == 2 || int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out seconds))
+                && hours < 24 && minutes < 60 && seconds < 60;
+            if (!validTime)
+            {
+                SendToast("warn", "Введите точное время в формате чч:мм или чч:мм:сс.");
+                SendTimeline();
+                return;
+            }
+
+            var timeOfDay = new TimeSpan(hours, minutes, seconds);
+            item.ExactTimeInput = input;
+            DateTime target = DateTime.Today.Add(timeOfDay);
+            if (target <= DateTime.Now) target = target.AddDays(1);
+            item.TargetExactTime = target;
+            item.IsSelected = true;
+            SendTimeline();
+        }
+
+        private void HandleApplyPreset(string preset, string customTimer)
+        {
+            var selected = _allItems.Where(x => x.IsSelected && !x.IsAlreadyUnlocked).ToList();
+            if (selected.Count == 0)
+            {
+                SendToast("warn", "Сначала отметьте галочками нужные закрытые достижения.");
+                return;
+            }
+
+            int customDelaySeconds = 0;
+            if (preset == "custom" && !TryParseDelaySeconds(customTimer, out customDelaySeconds))
+            {
+                SendToast("warn", "Введите паузу в формате мм:сс или чч:мм:сс.");
+                return;
+            }
+
+            bool first = true;
+            foreach (var a in selected)
+            {
+                a.TargetExactTime = null;
+                a.ExactTimeInput = "";
+                switch (preset)
+                {
+                    case "all":
+                        a.DelaySeconds = 0;
+                        break;
+                    case "story":
+                        a.DelaySeconds = first ? _rng.Next(30, 180) : _rng.Next(25 * 60, 55 * 60 + 1);
+                        break;
+                    case "side":
+                        a.DelaySeconds = first ? _rng.Next(30, 180) : _rng.Next(8 * 60, 20 * 60 + 1);
+                        break;
+                    case "fast":
+                        a.DelaySeconds = _rng.Next(4, 8);
+                        break;
+                    case "custom":
+                        a.DelaySeconds = customDelaySeconds;
+                        break;
+                }
+                first = false;
+            }
+
+            SendTimeline();
+            SendToast("success", "Пресет применён (" + selected.Count + ").");
+        }
+
+        private void HandleSortAchievements(string mode)
+        {
+            if (_allItems.Count == 0) return;
+
+            if (mode == "rarity")
+            {
+                bool hasRarity = _allItems.Any(x => x.GlobalPercent.HasValue);
+                if (hasRarity)
+                {
+                    _allItems.Sort((a, b) =>
+                    {
+                        if (a.IsAlreadyUnlocked != b.IsAlreadyUnlocked)
+                            return a.IsAlreadyUnlocked ? -1 : 1;
+                        double pa = a.GlobalPercent ?? -1.0;
+                        double pb = b.GlobalPercent ?? -1.0;
+                        int cmp = pb.CompareTo(pa);
+                        return cmp != 0 ? cmp : a.SchemaIndex.CompareTo(b.SchemaIndex);
+                    });
+                    SendToast("info", "Отсортировано по проценту игроков Steam.");
+                }
+                else
+                {
+                    _allItems.Sort((a, b) =>
+                    {
+                        int ra = a.IsAlreadyUnlocked ? 0 : (a.IsHidden ? 2 : 1);
+                        int rb = b.IsAlreadyUnlocked ? 0 : (b.IsHidden ? 2 : 1);
+                        int cmp = ra.CompareTo(rb);
+                        return cmp != 0 ? cmp : a.SchemaIndex.CompareTo(b.SchemaIndex);
+                    });
+                    SendToast("info", "Глобальная редкость недоступна — сортировка по типу.");
+                }
+            }
+            else
+            {
+                _allItems.Sort((a, b) => a.SchemaIndex.CompareTo(b.SchemaIndex));
+                SendToast("info", "Возвращён порядок из базы схемы.");
+            }
+
+            SendAchievements();
+            SendTimeline();
+        }
+
+        private void RecalculateTimeline()
+        {
+            DateTime cursor = DateTime.Now;
+            int q = 1;
+            int selectedCount = 0;
+            int totalSecs = 0;
+
+            foreach (var a in _allItems)
+            {
+                if (a.IsAlreadyUnlocked)
+                {
+                    a.QueueOrder = null;
+                    a.PredictedTimeText = "";
+                    a.StatusText = "Открыто";
+                    a.StatusKind = "unlocked";
+                    continue;
+                }
+
+                if (!a.IsSelected)
+                {
+                    a.QueueOrder = null;
+                    a.PredictedTimeText = "";
+                    if (!string.Equals(a.StatusKind, "error", StringComparison.OrdinalIgnoreCase))
+                    {
+                        a.StatusText = "Закрыто";
+                        a.StatusKind = "locked";
+                    }
+                    continue;
+                }
+
+                int effectiveDelay = Math.Max(0, a.DelaySeconds);
+                if (a.TargetExactTime.HasValue)
+                {
+                    DateTime target = a.TargetExactTime.Value;
+                    while (target <= cursor)
+                        target = target.AddDays(1);
+                    effectiveDelay = Math.Max(0, (int)Math.Round((target - cursor).TotalSeconds));
+                }
+
+                cursor = cursor.AddSeconds(effectiveDelay);
+                totalSecs += effectiveDelay;
+                selectedCount++;
+                a.QueueOrder = q++;
+
+                if (!string.Equals(a.StatusKind, "countdown", StringComparison.OrdinalIgnoreCase))
+                {
+                    string dayPrefix = cursor.Date == DateTime.Today ? "Сегодня" : "Завтра";
+                    string timeFmt = (totalSecs < 3600 || a.TargetExactTime.HasValue) ? $"{cursor:HH:mm:ss}" : $"{cursor:HH:mm}";
+                    a.PredictedTimeText = $"{dayPrefix} в {timeFmt}";
+                    a.StatusText = effectiveDelay == 0 && !a.TargetExactTime.HasValue
+                        ? "В очереди • Сразу"
+                        : $"В очереди • {dayPrefix} в {timeFmt}";
+                    a.StatusKind = "queued";
+                }
+            }
+
+            if (selectedCount == 0)
+            {
+                _planSummaryText = "Выбрано: 0 достижений";
+            }
+            else if (totalSecs == 0)
+            {
+                _planSummaryText = $"Выбрано: {selectedCount} • Мгновенно";
+            }
+            else
+            {
+                var ts = TimeSpan.FromSeconds(totalSecs);
+                string dur = totalSecs < 60
+                    ? $"~{totalSecs} сек (финиш {cursor:HH:mm:ss})"
+                    : totalSecs < 3600
+                        ? $"~{ts.Minutes} мин {ts.Seconds} сек (финиш {cursor:HH:mm:ss})"
+                        : $"~{(int)ts.TotalHours} ч {ts.Minutes} мин (финиш {cursor:HH:mm})";
+                _planSummaryText = $"Выбрано: {selectedCount} • {dur}";
+            }
+        }
+
+        private void HandleSaveSettings(Dictionary<string, object> msg)
+        {
+            bool langChanged = false;
+            bool maskSpoilersChanged = false;
+            object settingsObj;
+            var s = msg.TryGetValue("settings", out settingsObj) ? settingsObj as Dictionary<string, object> : msg;
+            if (s != null)
+            {
+                string bg = GetString(s, "bgTheme");
+                if (!string.IsNullOrEmpty(bg)) _settings.BgTheme = bg;
+
+                string accent = GetString(s, "accentColor");
+                if (!string.IsNullOrEmpty(accent)) _settings.AccentColor = accent;
+
+                string font = GetString(s, "fontFamily");
+                if (!string.IsNullOrEmpty(font)) _settings.FontFamily = font;
+
+                string radius = GetString(s, "cornerRadius");
+                if (!string.IsNullOrEmpty(radius)) _settings.CornerRadius = radius;
+
+                string density = GetString(s, "density");
+                if (!string.IsNullOrEmpty(density)) _settings.Density = density;
+
+                string lang = GetString(s, "language");
+                if (!string.IsNullOrEmpty(lang) && !string.Equals(lang, _settings.Language, StringComparison.OrdinalIgnoreCase))
+                {
+                    _settings.Language = lang;
+                    langChanged = true;
+                }
+
+                if (s.ContainsKey("maskSpoilers"))
+                {
+                    bool maskSpoilers = GetBool(s, "maskSpoilers");
+                    maskSpoilersChanged = _settings.MaskSpoilers != maskSpoilers;
+                    _settings.MaskSpoilers = maskSpoilers;
+                }
+            }
+
+            SaveSettings();
+            SendState();
+            if (maskSpoilersChanged && _allItems.Count > 0)
+                SendAchievements();
+
+            if (langChanged)
+            {
+                RestartApplicationWindow();
+            }
+        }
+
+        private void HandleSaveJson()
+        {
+            if (_activeAppId == 0)
+            {
+                SendToast("warn", "Сначала откройте игру.");
+                return;
+            }
+
+            var selected = _allItems.Where(x => x.IsSelected && !x.IsAlreadyUnlocked).ToList();
+            if (selected.Count == 0)
+            {
+                SendToast("warn", "Нет выбранных достижений для сохранения.");
+                return;
+            }
+
+            var dlg = new SaveFileDialog
+            {
+                Filter = "JSON Plan (*.json)|*.json",
+                FileName = $"plan_{_activeAppId}.json"
+            };
+            if (dlg.ShowDialog(this) != true) return;
+
+            var model = new PlanFileModel
+            {
+                AppId = _activeAppId,
+                GameName = _activeGameName,
+                CreatedAt = DateTime.Now,
+                Items = selected.Select(x => new PlanEntryModel
+                {
+                    Id = x.Id,
+                    DelaySeconds = x.DelaySeconds,
+                    ExactTimeInput = x.ExactTimeInput
+                }).ToList()
+            };
+
+            File.WriteAllText(dlg.FileName, _json.Serialize(model), Encoding.UTF8);
+            SendToast("success", "План сохранён: " + Path.GetFileName(dlg.FileName));
+        }
+
+        private void HandleLoadJson()
+        {
+            var dlg = new OpenFileDialog { Filter = "JSON Plan (*.json)|*.json" };
+            if (dlg.ShowDialog(this) != true) return;
+            ApplyPlanFromFile(dlg.FileName, showToast: true);
+        }
+
+        private void ApplyPlanFromFile(string filePath, bool showToast)
+        {
+            PlanFileModel model = null;
+            try
+            {
+                model = _json.Deserialize<PlanFileModel>(File.ReadAllText(filePath, Encoding.UTF8));
+            }
+            catch (Exception ex)
+            {
+                App.LogError("ApplyPlanFromFile", ex);
+                if (showToast) SendToast("error", "Не удалось прочитать файл плана: " + ex.Message);
+                return;
+            }
+
+            if (model == null || model.Items == null)
+            {
+                if (showToast) SendToast("error", "Не удалось прочитать файл плана.");
+                return;
+            }
+
+            int applied = 0;
+            int targetPos = 0;
+            foreach (var entry in model.Items)
+            {
+                int idx = _allItems.FindIndex(x => string.Equals(x.Id, entry.Id, StringComparison.OrdinalIgnoreCase));
+                if (idx >= 0 && !_allItems[idx].IsAlreadyUnlocked)
+                {
+                    var item = _allItems[idx];
+                    if (idx != targetPos && targetPos < _allItems.Count)
+                    {
+                        _allItems.RemoveAt(idx);
+                        _allItems.Insert(targetPos, item);
+                    }
+                    targetPos++;
+                    item.IsSelected = true;
+                    item.DelaySeconds = Math.Max(0, entry.DelaySeconds);
+                    item.ExactTimeInput = entry.ExactTimeInput ?? "";
+                    applied++;
+                }
+            }
+
+            SendAchievements();
+            SendTimeline();
+            if (showToast) SendToast("success", "Загружено достижений: " + applied);
+        }
+
+        private async Task<bool> HandleRunSchedulerAsync()
+        {
+            if (_isRunning)
+            {
+                _runCts?.Cancel();
+                return false;
+            }
+
+            var queue = _allItems.Where(x => x.IsSelected && !x.IsAlreadyUnlocked).ToList();
+            if (queue.Count == 0 || !CanWriteSteamStats())
+            {
+                SendToast("warn", "Отметьте закрытые достижения и убедитесь, что игра подключена.");
+                return false;
+            }
+
+            _isRunning = true;
+            _lastSchedulerSetFailures = 0;
+            _lastSchedulerStoreFailures = 0;
+            var runCts = CancellationTokenSource.CreateLinkedTokenSource(_gameToken);
+            _runCts = runCts;
+            var token = runCts.Token;
+
+            SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED);
+            SendProgress("run", true, 0, queue.Count);
+
+            try
+            {
+                int done = 0;
+                foreach (var a in queue)
+                {
+                    token.ThrowIfCancellationRequested();
+
+                    DateTime deadlineUtc;
+                    if (a.TargetExactTime.HasValue)
+                    {
+                        DateTime target = a.TargetExactTime.Value;
+                        while (target <= DateTime.Now) target = target.AddDays(1);
+                        deadlineUtc = target.ToUniversalTime();
+                    }
+                    else
+                    {
+                        int waitSeconds = Math.Max(0, a.DelaySeconds);
+                        if (waitSeconds >= 300) waitSeconds += _rng.Next(-20, 21);
+                        deadlineUtc = DateTime.UtcNow.AddSeconds(Math.Max(0, waitSeconds));
+                    }
+
+                    while (true)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        TimeSpan rem = deadlineUtc - DateTime.UtcNow;
+                        if (rem <= TimeSpan.Zero) break;
+
+                        a.StatusText = $"⏱ {rem:hh\\:mm\\:ss}";
+                        a.StatusKind = "countdown";
+                        _statusText = $"В работе: {a.Name} — через {rem:hh\\:mm\\:ss}";
+                        SendRowStatus(a);
+                        SendState();
+
+                        int sleepMs = rem.TotalMilliseconds > 1000 ? 500 : Math.Max(50, (int)rem.TotalMilliseconds);
+                        await Task.Delay(sleepMs, token);
+                    }
+
+                    await EnsureGameWriteAsync();
+                    token.ThrowIfCancellationRequested();
+                    bool setOk = _steamClient.SteamUserStats.SetAchievement(a.Id, true);
+                    bool storeOk = _steamClient.SteamUserStats.StoreStats();
+                    if (!setOk) _lastSchedulerSetFailures++;
+                    if (!storeOk) _lastSchedulerStoreFailures++;
+                    _steamClient.RunCallbacks(false);
+
+                    if (setOk && storeOk)
+                    {
+                        a.IsAlreadyUnlocked = true;
+                        a.IsSelected = false;
+                        a.TargetExactTime = null;
+                        a.QueueOrder = null;
+                        a.StatusText = "Открыто";
+                        a.StatusKind = "unlocked";
+                    }
+                    else
+                    {
+                        a.IsSelected = false;
+                        a.StatusText = "Ошибка Steam";
+                        a.StatusKind = "error";
+                    }
+
+                    SendRowStatus(a);
+                    done++;
+                    SendProgress("run", true, done, queue.Count);
+                    SendState();
+                }
+
+                _statusText = "Очередь выполнена.";
+                SendToast("success", "Очередь выполнена (" + queue.Count + ").");
+                return _lastSchedulerSetFailures == 0 && _lastSchedulerStoreFailures == 0;
+            }
+            catch (OperationCanceledException)
+            {
+                _statusText = "Остановлено пользователем.";
+                SendToast("warn", "Планировщик остановлен.");
+                return false;
+            }
+            catch (Exception ex)
+            {
+                App.LogError("HandleRunSchedulerAsync", ex);
+                SendToast("error", "Ошибка выполнения: " + ex.Message);
+                return false;
+            }
+            finally
+            {
+                _isRunning = false;
+                SetThreadExecutionState(ES_CONTINUOUS);
+                SendProgress("run", false, 0, queue.Count);
+                SendTimeline();
+                SendState();
+                if (ReferenceEquals(_runCts, runCts)) _runCts = null;
+                runCts.Dispose();
+            }
+        }
+
+        private Task<bool> HandleLockSelected(HashSet<string> selection) => RunVerifiedWriteAsync(() => LockSelected(selection));
+
+        private async Task<bool> RunVerifiedWriteAsync(Action action)
+        {
+            await EnsureGameWriteAsync();
+            action();
+            return true;
+        }
+
+        private void LockSelected(HashSet<string> selection)
+        {
+            var selected = _allItems.Where(x => selection.Contains(x.Id) && x.IsAlreadyUnlocked).ToList();
+            if (selected.Count == 0)
+            {
+                SendToast("warn", "Отметьте открытые достижения.");
+                return;
+            }
+
+            if (!CanWriteSteamStats())
+            {
+                SendToast("error", "Нет подключения к игре.");
+                return;
+            }
+
+            int ok = 0;
+            foreach (var a in selected)
+            {
+                if (_steamClient.SteamUserStats.SetAchievement(a.Id, false))
+                {
+                    a.IsAlreadyUnlocked = false;
+                    a.IsSelected = false;
+                    a.TargetExactTime = null;
+                    a.ExactTimeInput = "";
+                    a.StatusText = "Закрыто";
+                    a.StatusKind = "locked";
+                    ok++;
+                }
+            }
+
+            _steamClient.SteamUserStats.StoreStats();
+            _steamClient.RunCallbacks(false);
+
+            SendAchievements();
+            SendTimeline();
+            SendState();
+            SendToast("success", "Закрыто достижений: " + ok + " из " + selected.Count);
+        }
+
+        private Task<bool> HandleResetAllStats() => RunVerifiedWriteAsync(ResetAllStats);
+
+        private void ResetAllStats()
+        {
+            if (!CanWriteSteamStats())
+            {
+                SendToast("error", "Нет подключения к игре.");
+                return;
+            }
+
+            if (!CreateBackupBeforeReset())
+            {
+                SendToast("error", "Не удалось создать обязательную резервную копию. Сброс отменён.");
+                return;
+            }
+            if (!_steamClient.SteamUserStats.ResetAllStats(true) || !_steamClient.SteamUserStats.StoreStats())
+            {
+                SendToast("error", "Steam отклонил сброс статистики.");
+                return;
+            }
+            _steamClient.RunCallbacks(false);
+
+            foreach (var a in _allItems)
+            {
+                a.IsAlreadyUnlocked = false;
+                a.IsSelected = false;
+                a.TargetExactTime = null;
+                a.ExactTimeInput = "";
+                a.QueueOrder = null;
+                a.StatusText = "Закрыто";
+                a.StatusKind = "locked";
+            }
+
+            SendAchievements();
+            SendTimeline();
+            SendState();
+            SendToast("success", "Бэкап сохранён, статистика сброшена.");
+        }
+
+        private bool CreateBackupBeforeReset()
+        {
+            if (_schemaMissing || _allItems.Count == 0)
+            {
+                App.LogError("CreateBackupBeforeReset", new InvalidOperationException("Achievement state is unavailable for a complete backup."));
+                return false;
+            }
+            return CreateAchievementBackup(_activeAppId, _activeGameName, _allItems);
+        }
+
+        private bool CreateAchievementBackup(uint appId, string gameName, IEnumerable<AchievementItem> achievements)
+        {
+            try
+            {
+                Directory.CreateDirectory(_backupDir);
+                string file = Path.Combine(_backupDir, $"backup_{appId}_{DateTime.Now:yyyyMMdd_HHmmss_fff}_{Guid.NewGuid():N}.json");
+                var model = new PlanFileModel
+                {
+                    AppId = appId,
+                    GameName = gameName,
+                    Items = achievements.Where(x => x.IsAlreadyUnlocked)
+                        .Select(x => new PlanEntryModel { Id = x.Id, DelaySeconds = 0 }).ToList()
+                };
+                File.WriteAllText(file, _json.Serialize(model), Utf8NoBom);
+                if (!File.Exists(file) || new FileInfo(file).Length == 0) return false;
+                var check = _json.Deserialize<PlanFileModel>(File.ReadAllText(file, Encoding.UTF8));
+                return check != null && check.AppId == appId && check.Items != null && check.Items.Count == model.Items.Count
+                    && check.Items.Select(x => x.Id).SequenceEqual(model.Items.Select(x => x.Id), StringComparer.OrdinalIgnoreCase);
+            }
+            catch (Exception ex)
+            {
+                App.LogError("CreateAchievementBackup " + appId, ex);
+                return false;
+            }
+        }
+
+        private void HandleSelectLibraryGame(uint appId, bool selected)
+        {
+            if (_library.All(x => x.AppId != appId)) return;
+            if (selected) _selectedLibraryGames.Add(appId);
+            else _selectedLibraryGames.Remove(appId);
+            SendLibrary();
+        }
+
+        private bool IsBulkQueueBusy()
+        {
+            return _bulkQueue.Status == "running" || _bulkQueue.Status == "pausing"
+                || (_bulkQueue.Status == "paused" && _bulkQueue.Remaining > 0);
+        }
+
+        private void LoadBulkQueue()
+        {
+            if (_activeAppId > 0 || _bulkWorkerMode) return;
+            _bulkQueue = new BulkQueueModel();
+            _selectedLibraryGames.Clear();
+            SaveBulkQueue();
+        }
+
+        private bool SaveBulkQueue()
+        {
+            bool saved = TryPersistBulkQueue();
+            _bulkPersistenceFailed = !saved;
+            if (!saved)
+            {
+                App.LogError("SaveBulkQueue", new IOException("Could not persist the bulk queue."));
+                LogBulkActivity("ERROR", "Не удалось сохранить состояние очереди.");
+            }
+            return saved;
+        }
+
+        private bool TryPersistBulkQueue()
+        {
+            string tempPath = _bulkQueuePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllText(tempPath, _json.Serialize(_bulkQueue), Utf8NoBom);
+                if (File.Exists(_bulkQueuePath)) File.Replace(tempPath, _bulkQueuePath, null);
+                else File.Move(tempPath, _bulkQueuePath);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                App.LogError("TryPersistBulkQueue", ex);
+                return false;
+            }
+            finally
+            {
+                try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+            }
+        }
+
+        private async Task HandleStartBulkQueueAsync(string operation)
+        {
+            if (!IsSteamClientRunning())
+            {
+                SendToast("error", "Для массовой обработки необходимо запустить клиент Steam.");
+                return;
+            }
+            if (_bulkQueue.Status == "paused" && _bulkQueue.Operation == operation && _bulkQueue.Remaining > 0)
+            {
+                if (_activeAppId != 0 || _chainRunning || _isRunning || GetActiveChildGameProcesses().Count > 0)
+                {
+                    SendToast("warn", "Сначала остановите активную обработку и вернитесь в главное меню.");
+                    return;
+                }
+                HandleResumeBulkQueue();
+                return;
+            }
+            if (_bulkQueue.Status == "running" || _bulkQueue.Status == "pausing") return;
+            if (_bulkQueue.Status == "paused" && _bulkQueue.Operation != operation)
+            {
+                SendToast("warn", "Сначала продолжите или остановите сохранённую очередь.");
+                return;
+            }
+            if (_activeAppId != 0 || _chainRunning || _isRunning || GetActiveChildGameProcesses().Count > 0)
+            {
+                SendToast("warn", "Сначала остановите активную обработку и вернитесь в главное меню.");
+                return;
+            }
+            if (operation != "unlock" && operation != "reset") return;
+
+            var selected = _library.Where(x => _selectedLibraryGames.Contains(x.AppId)).OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToList();
+            if (selected.Count == 0)
+            {
+                SendToast("warn", "Выберите игры для массовой обработки.");
+                return;
+            }
+
+            _bulkQueue = new BulkQueueModel
+            {
+                Operation = operation,
+                Status = "running",
+                CreatedAt = DateTime.Now,
+                WorkerStatus = "starting",
+                Games = selected.Select(g => new BulkGameResultModel { AppId = g.AppId, GameName = g.Name, Status = "pending" }).ToList()
+            };
+            _bulkPauseRequested = false;
+            _bulkQueue.StopRequested = false;
+            SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED);
+            if (!SaveBulkQueue())
+            {
+                _bulkQueue.Status = "idle";
+                _bulkQueue.WorkerStatus = "persistenceFailed";
+                SetThreadExecutionState(ES_CONTINUOUS);
+                SendBulkState();
+                SendToast("error", "Не удалось сохранить очередь на диск. Обработка не запущена.");
+                return;
+            }
+            SendBulkState();
+            await RunBulkQueueAsync();
+        }
+
+        private async Task RunBulkQueueAsync()
+        {
+            if (_bulkRunnerActive) return;
+            _bulkRunnerActive = true;
+            bool interrupted = false;
+            bool farmSwitchRequested = false;
+            try
+            {
+                for (int i = 0; i < _bulkQueue.Games.Count; i++)
+                {
+                    if (IsAsfFarmSelectedForCurrentAccount()) { farmSwitchRequested = true; _bulkQueue.StopRequested = true; break; }
+                    if (_bulkQueue.StopRequested) break;
+                    await WaitForBulkResumeAsync();
+                    if (_bulkQueue.StopRequested) break;
+
+                var item = _bulkQueue.Games[i];
+                if (item.Status != "pending") continue;
+                _bulkQueue.CurrentIndex = i;
+                item.Status = "running";
+                _bulkQueue.WorkerStatus = "connecting";
+                if (!SaveBulkQueue())
+                {
+                    item.Status = "pending";
+                    _bulkQueue.Status = "paused";
+                    _bulkQueue.WorkerStatus = "persistenceFailed";
+                    SendBulkState();
+                    break;
+                }
+                SendBulkState();
+                LogBulkActivity("START", $"Operation={_bulkQueue.Operation}; AppID={item.AppId}; Game={item.GameName}");
+
+                try
+                {
+                    item.Status = await ProcessBulkGameAsync(item, _bulkQueue.Operation);
+                    item.FinishedAt = DateTime.Now;
+                    UpdateLibraryBulkSnapshot(item);
+                    LogBulkActivity(item.Status.ToUpperInvariant(), $"AppID={item.AppId}; Game={item.GameName}; {item.Reason}");
+                }
+                catch (Exception ex)
+                {
+                    item.Status = "error";
+                    item.Reason = ex.Message;
+                    item.FinishedAt = DateTime.Now;
+                    App.LogError("ProcessBulkGame " + item.AppId, ex);
+                    LogBulkActivity("ERROR", $"Bulk AppID={item.AppId}: {ex}");
+                }
+                finally
+                {
+                    SendState();
+                    SendLibrary();
+                }
+
+                if (!SaveBulkQueue())
+                {
+                    _bulkQueue.Status = "paused";
+                    _bulkQueue.WorkerStatus = "persistenceFailed";
+                    SendToast("error", "Не удалось сохранить состояние очереди. Она приостановлена.");
+                    SendBulkState();
+                    break;
+                }
+                SendBulkState();
+                if (IsAsfFarmSelectedForCurrentAccount()) { farmSwitchRequested = true; _bulkQueue.StopRequested = true; }
+                if (_bulkPauseRequested)
+                {
+                    _bulkQueue.Status = "paused";
+                    _bulkQueue.WorkerStatus = "pausedBetweenGames";
+                    SaveBulkQueue();
+                    SendBulkState();
+                    await WaitForBulkResumeAsync();
+                }
+                    if (_bulkQueue.StopRequested) break;
+                }
+            }
+            catch (Exception ex)
+            {
+                interrupted = true;
+                App.LogError("RunBulkQueueAsync", ex);
+                LogBulkActivity("ERROR", "RunBulkQueueAsync: " + ex);
+                foreach (var active in _bulkQueue.Games.Where(x => x.Status == "running")) active.Status = "pending";
+                _bulkQueue.Status = "paused";
+                _bulkQueue.WorkerStatus = "paused";
+                SendToast("error", "Ошибка массовой очереди: " + ex.Message);
+            }
+
+            if (_bulkQueue.StopRequested)
+            {
+                foreach (var pending in _bulkQueue.Games.Where(x => x.Status == "pending"))
+                {
+                    pending.Status = "skipped";
+                    pending.Reason = farmSwitchRequested
+                        ? "Пропущено при переключении с SAM на фарм ASF."
+                        : "Остановлено пользователем до начала этой игры.";
+                }
+                _bulkQueue.Status = "stopped";
+                _bulkQueue.WorkerStatus = "stopped";
+            }
+            else if (_bulkQueue.Remaining > 0)
+            {
+                interrupted = true;
+                _bulkQueue.Status = "paused";
+                _bulkQueue.WorkerStatus = _bulkPersistenceFailed ? "persistenceFailed" : "paused";
+            }
+            else
+            {
+                _bulkQueue.Status = "completed";
+                _bulkQueue.WorkerStatus = "completed";
+            }
+            _bulkRunnerActive = false;
+            _bulkQueue.CurrentIndex = -1;
+            SaveBulkQueue();
+            LogBulkActivity("QUEUE_FINISHED", $"Status={_bulkQueue.Status}; Total={_bulkQueue.Total}; Succeeded={_bulkQueue.Succeeded}; Skipped={_bulkQueue.Skipped}; Errors={_bulkQueue.Errors}; StatsUnavailable={_bulkQueue.StatsUnavailable}; SaveFailed={_bulkQueue.SaveFailed}");
+            SetThreadExecutionState(ES_CONTINUOUS);
+            SendBulkState();
+            if (!interrupted && _bulkQueue.Status == "completed")
+                SendToast("success", "Массовая обработка завершена. Итоговый отчёт готов.");
+            else if (_bulkQueue.Status == "stopped")
+                SendToast("info", farmSwitchRequested
+                    ? "Очередь завершена после текущей игры для переключения на фарм ASF."
+                    : "Очередь остановлена после завершения текущей игры.");
+            if (_closeAfterBulkQueue)
+            {
+                _closeAfterBulkQueue = false;
+                CloseWithoutPrompt();
+            }
+        }
+
+        private async Task WaitForBulkResumeAsync()
+        {
+            while (_bulkPauseRequested && !_bulkQueue.StopRequested)
+            {
+                _bulkQueue.Status = "paused";
+                _bulkQueue.WorkerStatus = "paused";
+                SaveBulkQueue();
+                SendBulkState();
+                _bulkPauseTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                await _bulkPauseTcs.Task;
+            }
+        }
+
+        private void HandlePauseBulkQueue()
+        {
+            if (_bulkQueue.Status != "running") return;
+            _bulkPauseRequested = true;
+            LogBulkActivity("PAUSE_REQUESTED", "Очередь будет приостановлена после текущей игры.");
+            _bulkQueue.Status = "pausing";
+            _bulkQueue.WorkerStatus = "finishingCurrentGame";
+            SaveBulkQueue();
+            SendBulkState();
+        }
+
+        private void HandleResumeBulkQueue()
+        {
+            if (_bulkQueue.Status != "paused") return;
+            _bulkPauseRequested = false;
+            _bulkQueue.Status = "running";
+            _bulkQueue.WorkerStatus = "resuming";
+            _bulkPauseTcs?.TrySetResult(true);
+            LogBulkActivity("RESUME", "Продолжение массовой очереди.");
+            if (!_bulkRunnerActive) _ = RunBulkQueueAsync();
+            SaveBulkQueue();
+            SendBulkState();
+        }
+
+        private void HandleStopBulkQueue()
+        {
+            if (_bulkQueue.Status != "running" && _bulkQueue.Status != "pausing" && _bulkQueue.Status != "paused") return;
+            _bulkQueue.StopRequested = true;
+            LogBulkActivity("STOP_REQUESTED", "Очередь остановится после текущего AppID.");
+            _bulkPauseRequested = false;
+            _bulkPauseTcs?.TrySetResult(true);
+            if (!_bulkRunnerActive)
+            {
+                foreach (var pending in _bulkQueue.Games.Where(x => x.Status == "pending"))
+                {
+                    pending.Status = "skipped";
+                    pending.Reason = "Остановлено пользователем до начала этой игры.";
+                    pending.FinishedAt = DateTime.Now;
+                }
+                _bulkQueue.Status = "stopped";
+                _bulkQueue.WorkerStatus = "stopped";
+                _bulkQueue.CurrentIndex = -1;
+                SaveBulkQueue();
+                SendBulkState();
+                return;
+            }
+            _bulkQueue.WorkerStatus = "stoppingAfterCurrentGame";
+            SaveBulkQueue();
+            SendBulkState();
+        }
+
+        private bool IsAsfFarmSelectedForCurrentAccount()
+        {
+            try
+            {
+                ulong account = _steamId > 0 ? _steamId : _startupSteamAccountId;
+                return account > 0 && _asfIntegration.IsFarmModeSelected(account.ToString(CultureInfo.InvariantCulture));
+            }
+            catch { return false; }
+        }
+
+        private string AsfFarmSwitchSkippedReason => string.Equals(_settings.Language, "english", StringComparison.OrdinalIgnoreCase)
+            ? "Skipped to switch from SAM to ASF farming."
+            : "Пропущено при переключении с SAM на фарм ASF.";
+
+        private string AsfFarmSwitchStoppedReason => string.Equals(_settings.Language, "english", StringComparison.OrdinalIgnoreCase)
+            ? "Stopped after the current operation to switch to ASF farming."
+            : "Завершено после текущей операции для переключения на фарм ASF.";
+
+        private async Task<string> ProcessBulkGameAsync(BulkGameResultModel result, string operation)
+        {
+            if (!IsSteamClientRunning())
+                throw new InvalidOperationException("Клиент Steam был закрыт до запуска окна достижений.");
+            string exePath = Process.GetCurrentProcess().MainModule?.FileName;
+            if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath))
+                throw new InvalidOperationException("Не удалось определить путь к исполняемому файлу SAM.");
+
+            string workerDir = Path.Combine(App.AppLocalDir, "bulk_workers");
+            Directory.CreateDirectory(workerDir);
+            string resultPath = Path.Combine(workerDir, "result_" + Guid.NewGuid().ToString("N") + ".json");
+            string args = result.AppId.ToString(CultureInfo.InvariantCulture)
+                + " --bulk-worker --bulk-operation " + operation
+                + " --bulk-result " + QuoteProcessArgument(resultPath)
+                + SteamAccountArgument()
+                + (!string.IsNullOrWhiteSpace(_parentCloseEventName)
+                    ? " --parent-close-event " + QuoteProcessArgument(_parentCloseEventName)
+                    : "");
+            var psi = new ProcessStartInfo
+            {
+                FileName = exePath,
+                Arguments = args,
+                WorkingDirectory = Path.GetDirectoryName(exePath),
+                UseShellExecute = false,
+                WindowStyle = ProcessWindowStyle.Minimized
+            };
+
+            _bulkQueue.WorkerStatus = "startingWorker";
+            SendBulkState();
+
+            try
+            {
+                using (var process = Process.Start(psi))
+                {
+                    if (process == null) throw new InvalidOperationException("Не удалось запустить окно SAM для AppID " + result.AppId + ".");
+                    _bulkQueue.WorkerStatus = "workerRunning";
+                    SendBulkState();
+                    await Task.Run(delegate { process.WaitForExit(); });
+                    result.FinishedAt = DateTime.Now;
+                    if (!File.Exists(resultPath))
+                    {
+                        result.Status = "error";
+                        result.Reason = "Окно SAM завершилось без итогового отчёта. Код процесса: " + process.ExitCode;
+                    }
+                    else
+                    {
+                        var workerResult = _json.Deserialize<BulkGameResultModel>(File.ReadAllText(resultPath, Encoding.UTF8));
+                        if (workerResult == null || workerResult.AppId != result.AppId)
+                        {
+                            result.Status = "error";
+                            result.Reason = "Окно SAM создало некорректный отчёт о работе.";
+                        }
+                        else
+                        {
+                            result.Status = workerResult.Status;
+                        if (!string.IsNullOrWhiteSpace(workerResult.GameName)) result.GameName = workerResult.GameName;
+                            result.Reason = workerResult.Reason;
+                            result.FinishedAt = workerResult.FinishedAt ?? result.FinishedAt;
+                            result.AchievementsUnlocked = workerResult.AchievementsUnlocked;
+                            result.AchievementsTotal = workerResult.AchievementsTotal;
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                try { if (File.Exists(resultPath)) File.Delete(resultPath); } catch { }
+            }
+            return result.Status;
+        }
+
+        private void UpdateLibraryBulkSnapshot(BulkGameResultModel result)
+        {
+            if (!result.AchievementsTotal.HasValue || !result.AchievementsUnlocked.HasValue) return;
+            var game = _library.FirstOrDefault(x => x.AppId == result.AppId);
+            if (game == null) return;
+            game.AchievementsTotal = result.AchievementsTotal;
+            game.AchievementsUnlocked = result.AchievementsUnlocked;
+            game.AchievementStatsReliable = true;
+            game.AchievementStatsUpdatedAt = result.FinishedAt ?? DateTime.UtcNow;
+            SaveLibraryCache();
+        }
+
+        private static string QuoteProcessArgument(string value)
+        {
+            return "\"" + (value ?? "").Replace("\"", "\\\"") + "\"";
+        }
+
+        private string SteamAccountArgument()
+        {
+            ulong account = _steamId > 0 ? _steamId : _startupSteamAccountId;
+            return account > 0 ? " --steam-account " + account.ToString(CultureInfo.InvariantCulture) : "";
+        }
+
+        private async Task HandleBulkWorkerAsync(bool opened = false)
+        {
+            var result = new BulkGameResultModel
+            {
+                AppId = _activeAppId,
+                GameName = _activeGameName,
+                Status = "error"
+            };
+            try
+            {
+                if (string.IsNullOrWhiteSpace(_bulkWorkerResultPath))
+                    throw new InvalidOperationException("Не указан файл результата worker-процесса.");
+                if (_bulkWorkerOperation != "unlock" && _bulkWorkerOperation != "reset")
+                    throw new InvalidOperationException("Неизвестный тип массовой операции.");
+                bool executed = opened && await RunGameOperationAsync(async () =>
+                {
+                    await EnsureGameWriteAsync();
+                    if (_schemaMissing || _allItems.Count == 0)
+                    {
+                        result.Status = "statsUnavailable";
+                        result.Reason = "Не удалось получить схему достижений для этой игры.";
+                    }
+                    else if (!CreateAchievementBackup(_activeAppId, _activeGameName, _allItems))
+                    {
+                        result.Status = "skipped";
+                        result.Reason = "Не удалось создать JSON-бэкап; изменения не выполнялись.";
+                    }
+                    else if (_bulkWorkerOperation == "unlock")
+                    {
+                        var locked = _allItems.Where(x => !x.IsAlreadyUnlocked).ToList();
+                        if (locked.Count == 0)
+                        {
+                            result.Status = "done";
+                            result.Reason = "Все достижения уже открыты; изменения не требовались.";
+                        }
+                        else
+                        {
+                            foreach (var achievement in locked)
+                            {
+                                achievement.IsSelected = true;
+                                achievement.DelaySeconds = 0;
+                                achievement.TargetExactTime = null;
+                                achievement.ExactTimeInput = "";
+                            }
+                            SendAchievements();
+                            bool completed = await HandleRunSchedulerAsync();
+                            if (_lastSchedulerStoreFailures > 0)
+                            {
+                                result.Status = "saveFailed";
+                                result.Reason = "Steamworks не принял сохранение изменений для части достижений.";
+                            }
+                            else if (!completed || _lastSchedulerSetFailures > 0 || locked.Any(x => !x.IsAlreadyUnlocked))
+                            {
+                                result.Status = "error";
+                                result.Reason = $"Не удалось обработать {locked.Count(x => !x.IsAlreadyUnlocked)} достижений.";
+                            }
+                            else
+                            {
+                                result.Status = "done";
+                                result.Reason = $"Успешно обработано достижений: {locked.Count}. Steamworks принял изменения к сохранению.";
+                            }
+                        }
+                    }
+                    else if (!_steamClient.SteamUserStats.ResetAllStats(true))
+                    {
+                        result.Status = "error";
+                        result.Reason = "Steamworks отклонил сброс статистики.";
+                    }
+                    else if (!_steamClient.SteamUserStats.StoreStats())
+                    {
+                        result.Status = "saveFailed";
+                        result.Reason = "Steamworks не принял сохранение сброшенной статистики.";
+                    }
+                    else
+                    {
+                        _steamClient.RunCallbacks(false);
+                        foreach (var achievement in _allItems)
+                        {
+                            achievement.IsAlreadyUnlocked = false;
+                            achievement.IsSelected = false;
+                            achievement.TargetExactTime = null;
+                            achievement.ExactTimeInput = "";
+                            achievement.QueueOrder = null;
+                            achievement.StatusText = "Закрыто";
+                            achievement.StatusKind = "locked";
+                        }
+                        UpdateLibraryAchievementSnapshot(_activeAppId);
+                        SendAchievements();
+                        result.Status = "done";
+                        result.Reason = "Steamworks принял сброс к сохранению.";
+                    }
+                    return true;
+                });
+                if (!executed)
+                {
+                    result.Status = "error";
+                    result.Reason = "Сессия Steam или резервирование ASF недоступны.";
+                }
+            }
+            catch (Exception ex)
+            {
+                result.Status = "error";
+                result.Reason = ex.Message;
+                App.LogError("HandleBulkWorkerAsync " + _activeAppId, ex);
+            }
+            finally
+            {
+                result.FinishedAt = DateTime.Now;
+                if (_lastStatsReceived && !_schemaMissing)
+                {
+                    result.AchievementsTotal = _allItems.Count;
+                    result.AchievementsUnlocked = _allItems.Count(x => x.IsAlreadyUnlocked);
+                }
+                try
+                {
+                    string resultDir = Path.GetDirectoryName(_bulkWorkerResultPath);
+                    if (string.IsNullOrWhiteSpace(resultDir)) throw new InvalidOperationException("Некорректный путь отчёта worker-процесса.");
+                    Directory.CreateDirectory(resultDir);
+                    string tempPath = _bulkWorkerResultPath + ".tmp";
+                    File.WriteAllText(tempPath, _json.Serialize(result), Utf8NoBom);
+                    File.Move(tempPath, _bulkWorkerResultPath);
+                }
+                catch (Exception ex)
+                {
+                    App.LogError("Write bulk worker report", ex);
+                    Environment.ExitCode = 2;
+                }
+                await Dispatcher.InvokeAsync(new Action(CloseWithoutPrompt), DispatcherPriority.Background).Task;
+            }
+        }
+
+        private void HandleSaveBulkReport()
+        {
+            if (_bulkQueue == null || _bulkQueue.Total == 0) return;
+            var dlg = new SaveFileDialog { Filter = "JSON Report (*.json)|*.json", FileName = "sam_bulk_report_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".json" };
+            if (dlg.ShowDialog(this) != true) return;
+            if (!TryWriteJson(dlg.FileName, _bulkQueue)) SendToast("error", "Не удалось сохранить отчёт JSON.");
+            else SendToast("success", "Отчёт массовой обработки сохранён.");
+        }
+
+        private void HandleAddChainPlans()
+        {
+            var dlg = new OpenFileDialog { Filter = "JSON Plan (*.json)|*.json", Multiselect = true };
+            if (dlg.ShowDialog(this) != true) return;
+
+            int failedCount = 0;
+            foreach (var file in dlg.FileNames)
+            {
+                try
+                {
+                    var model = _json.Deserialize<PlanFileModel>(File.ReadAllText(file, Encoding.UTF8));
+                    if (model == null) continue;
+                    int count = model.Items != null ? model.Items.Count(x => x != null) : 0;
+                    int plannedDelay = model.Items != null ? model.Items.Where(x => x != null).Sum(x => Math.Max(0, x.DelaySeconds)) : 0;
+                    int estimate = count * 30 + plannedDelay + 60;
+                    _chain.Add(new ChainItemModel
+                    {
+                        FilePath = file,
+                        AppId = model.AppId,
+                        GameName = string.IsNullOrWhiteSpace(model.GameName) ? ("AppID " + model.AppId) : model.GameName,
+                        Count = count,
+                        Status = "pending",
+                        Name = Path.GetFileNameWithoutExtension(file),
+                        EstimatedSeconds = estimate
+                    });
+                }
+                catch (Exception ex)
+                {
+                    failedCount++;
+                    App.LogError("HandleAddChainPlans " + Path.GetFileName(file), ex);
+                }
+            }
+
+            SendChain();
+            SendState();
+            if (failedCount > 0)
+                SendToast("warn", "Не удалось загрузить планов: " + failedCount);
+        }
+
+        private void HandleMoveChainItem(int index, int dir)
+        {
+            if (_chainRunning || index < 0 || index >= _chain.Count) return;
+            int target = index + dir;
+            if (target < 0 || target >= _chain.Count) return;
+
+            var tmp = _chain[index];
+            _chain[index] = _chain[target];
+            _chain[target] = tmp;
+            SendChain();
+        }
+
+        private void HandleRemoveChainItem(int index)
+        {
+            if (_chainRunning || index < 0 || index >= _chain.Count) return;
+            _chain.RemoveAt(index);
+            SendChain();
+            SendState();
+        }
+
+        private void LoadSchedulerData()
+        {
+            var schedules = TryReadJson<List<SchedulerScheduleModel>>(_schedulePath);
+            if (schedules != null)
+            {
+                foreach (var schedule in schedules.Where(x => x != null && !string.IsNullOrWhiteSpace(x.Id)))
+                {
+                    if (schedule.Items == null) schedule.Items = new List<ChainItemModel>();
+                    schedule.Items = schedule.Items.Where(x => x != null).ToList();
+                    _schedules.Add(schedule);
+                }
+            }
+
+            var history = TryReadJson<List<SchedulerHistoryModel>>(_historyPath);
+            if (history != null)
+                _history.AddRange(history.Where(x => x != null).Take(100));
+        }
+
+        private void SaveSchedulerData()
+        {
+            TryWriteJson(_schedulePath, _schedules);
+            TryWriteJson(_historyPath, _history.Take(100).ToList());
+        }
+
+        private void HandleSaveSchedule(string name, string mode)
+        {
+            name = string.IsNullOrWhiteSpace(name) ? "Расписание " + (_schedules.Count + 1) : name.Trim();
+            if (_chain.Count == 0)
+            {
+                SendToast("warn", "Добавьте задачи в список расписания.");
+                return;
+            }
+
+            var schedule = new SchedulerScheduleModel
+            {
+                Id = Guid.NewGuid().ToString("N"),
+                Name = name,
+                Mode = mode == "advanced" ? "advanced" : "simple",
+                CreatedAt = DateTime.Now,
+                UpdatedAt = DateTime.Now,
+                Items = _chain.Select(x => new ChainItemModel
+                {
+                    FilePath = x.FilePath,
+                    AppId = x.AppId,
+                    GameName = x.GameName,
+                    Count = x.Count,
+                    Status = "pending",
+                    Name = x.Name,
+                    EstimatedSeconds = x.EstimatedSeconds
+                }).ToList()
+            };
+
+            _schedules.Insert(0, schedule);
+            _activeScheduleName = schedule.Name;
+            SaveSchedulerData();            SendChain();
+            SendToast("success", "Расписание сохранено: " + name);
+        }
+
+        private void HandleLoadSchedule(string id)
+        {
+            if (_chainRunning) return;
+            var schedule = _schedules.FirstOrDefault(x => x.Id == id);
+            if (schedule == null)
+            {
+                SendToast("error", "Расписание не найдено.");
+                return;
+            }
+
+            _chain.Clear();
+            _activeScheduleName = schedule.Name;
+            _chain.AddRange((schedule.Items ?? new List<ChainItemModel>()).Where(x => x != null).Select(x => new ChainItemModel
+            {
+                FilePath = x.FilePath,
+                AppId = x.AppId,
+                GameName = x.GameName,
+                Count = x.Count,
+                Status = "pending",
+                Name = x.Name,
+                EstimatedSeconds = x.EstimatedSeconds
+            }));
+            _chainActiveIndex = -1;
+            SendChain();
+            SendToast("success", "Расписание загружено: " + schedule.Name);
+        }
+
+        private void HandleDeleteSchedule(string id)
+        {
+            if (_chainRunning) return;
+            var schedule = _schedules.FirstOrDefault(x => x.Id == id);
+            if (schedule == null) return;
+            _schedules.Remove(schedule);
+            SaveSchedulerData();
+            SendChain();
+            SendToast("info", "Расписание удалено: " + schedule.Name);
+        }
+
+        private void HandlePauseChain(bool paused)
+        {
+            if (!_chainRunning) return;
+
+            if (paused && !_chainPaused)
+            {
+                if (_chainPauseGate.Wait(0))
+                {
+                    _chainPaused = true;
+                    SendChain();
+                }
+            }
+            else if (!paused && _chainPaused)
+            {
+                _chainPaused = false;
+                _chainPauseGate.Release();
+                SendChain();
+            }
+        }
+
+        private void TerminateActiveChainProcess()
+        {
+            var process = _activeChainProcess;
+            if (process == null) return;
+
+            try
+            {
+                if (!process.HasExited) process.Kill();
+            }
+            catch (Exception ex)
+            {
+                App.LogError("TerminateActiveChainProcess", ex);
+            }
+        }
+
+        private void AddChainHistoryEntry(ChainItemModel item, string status, string details)
+        {
+            _history.Insert(0, new SchedulerHistoryModel
+            {
+                ScheduleName = string.IsNullOrWhiteSpace(_activeScheduleName) ? "Цепочка планов" : _activeScheduleName,
+                TaskName = string.IsNullOrWhiteSpace(item.Name) ? item.GameName : item.Name,
+                FilePath = item.FilePath,
+                AppId = item.AppId,
+                Status = status,
+                FinishedAt = DateTime.Now,
+                Details = details ?? ""
+            });
+
+            while (_history.Count > 100) _history.RemoveAt(_history.Count - 1);
+            SaveSchedulerData();
+        }
+
+        private void HandleRetryFailed()
+        {
+            var failed = _history.FirstOrDefault(x => x.Status == "error");
+            if (failed == null)
+            {
+                SendToast("info", "Неудачных задач для повторения нет.");
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(failed.FilePath) || !File.Exists(failed.FilePath))
+            {
+                SendToast("error", "Файл задачи для повтора не найден.");
+                return;
+            }
+
+            _chain.Clear();
+            _chain.Add(new ChainItemModel
+            {
+                FilePath = failed.FilePath,
+                AppId = failed.AppId,
+                GameName = failed.TaskName,
+                Name = failed.TaskName,
+                Count = 1,
+                EstimatedSeconds = 60,
+                Status = "pending"
+            });
+            _activeScheduleName = failed.ScheduleName;
+            SendChain();
+            _ = HandleStartChainAsync();
+        }
+
+        private void HandleCreateSimpleSchedule(uint appId, string name, string delay)
+        {
+            if (appId == 0 || _activeAppId == 0 || appId != _activeAppId)
+            {
+                SendToast("warn", "Откройте игру, выберите её в быстром расписании и отметьте достижения.");
+                return;
+            }
+
+            if (!TryParseDelaySeconds(delay, out int delaySeconds))
+            {
+                SendToast("warn", "Введите паузу в формате мм:сс или чч:мм:сс.");
+                return;
+            }
+
+            var selected = _allItems.Where(x => x.IsSelected && !x.IsAlreadyUnlocked).ToList();
+            if (selected.Count == 0)
+            {
+                SendToast("warn", "В открытой игре отметьте галочками достижения.");
+                return;
+            }
+
+            var model = new PlanFileModel
+            {
+                AppId = appId,
+                GameName = _activeGameName,
+                Items = selected.Select(x => new PlanEntryModel
+                {
+                    Id = x.Id,
+                    DelaySeconds = delaySeconds,
+                    ExactTimeInput = ""
+                }).ToList()
+            };
+
+            string file = Path.Combine(_scheduleDir, "simple_" + appId + "_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".json");
+            if (!TryWriteJson(file, model))
+            {
+                SendToast("error", "Не удалось создать файл расписания.");
+                return;
+            }
+
+            _chain.Add(new ChainItemModel
+            {
+                FilePath = file,
+                AppId = appId,
+                GameName = _activeGameName,
+                Count = model.Items.Count,
+                Status = "pending",
+                Name = string.IsNullOrWhiteSpace(name) ? _activeGameName : name.Trim(),
+                EstimatedSeconds = model.Items.Count * (30 + delaySeconds)
+            });
+
+            SendChain();
+            SendToast("success", "Задача добавлена в расписание.");
+        }
+
+        private async Task HandleStartChainAsync()
+        {
+            if (!IsSteamClientRunning())
+            {
+                SendToast("error", "Для запуска цепочки необходимо запустить клиент Steam.");
+                return;
+            }
+            if (IsBulkQueueBusy())
+            {
+                SendToast("warn", "Остановите массовую обработку перед запуском цепочки.");
+                return;
+            }
+            if (_chainRunning)
+            {
+                _chainCts?.Cancel();
+                return;
+            }
+
+            if (_chain.Count == 0)
+            {
+                SendToast("warn", "Список цепочки пуст.");
+                return;
+            }
+
+            _chainRunning = true;
+            _chainPaused = false;
+            _chainFarmStopRequested = false;
+            _chainSkipRequested = false;
+            var chainCts = new CancellationTokenSource();
+            _chainCts = chainCts;
+            var token = chainCts.Token;
+            int completed = 0;
+            int failedCount = 0;
+            bool farmSwitchRequested = false;
+            SendProgress("chain", true, 0, _chain.Count);
+
+            try
+            {
+                string exePath = Process.GetCurrentProcess().MainModule?.FileName;
+                if (string.IsNullOrEmpty(exePath))
+                    throw new InvalidOperationException("Не удалось определить путь к исполняемому файлу.");
+
+                for (int i = 0; i < _chain.Count; i++)
+                {
+                    if (_chainFarmStopRequested || IsAsfFarmSelectedForCurrentAccount())
+                    {
+                        farmSwitchRequested = true;
+                        foreach (var pending in _chain.Skip(i).Where(x => x.Status == "pending"))
+                        {
+                            pending.Status = "skipped";
+                            AddChainHistoryEntry(pending, "skipped", "Остановлено для переключения на фарм ASF.");
+                            completed++;
+                        }
+                        SendProgress("chain", true, completed, _chain.Count);
+                        SendChain();
+                        break;
+                    }
+                    token.ThrowIfCancellationRequested();
+                    await _chainPauseGate.WaitAsync(token);
+                    _chainPauseGate.Release();
+                    token.ThrowIfCancellationRequested();
+                    if (_chainFarmStopRequested || IsAsfFarmSelectedForCurrentAccount())
+                    {
+                        farmSwitchRequested = true;
+                        foreach (var pending in _chain.Skip(i).Where(x => x.Status == "pending"))
+                        {
+                            pending.Status = "skipped";
+                            AddChainHistoryEntry(pending, "skipped", "Остановлено для переключения на фарм ASF.");
+                            completed++;
+                        }
+                        SendProgress("chain", true, completed, _chain.Count);
+                        SendChain();
+                        break;
+                    }
+
+                    var item = _chain[i];
+                    _chainActiveIndex = i;
+                    if (_chainSkipRequested)
+                    {
+                        _chainSkipRequested = false;
+                        item.Status = "skipped";
+                        AddChainHistoryEntry(item, "skipped", "Пропущено пользователем.");
+                        completed++;
+                        SendProgress("chain", true, completed, _chain.Count);
+                        SendChain();
+                        continue;
+                    }
+
+                    if (string.IsNullOrWhiteSpace(item.FilePath) || !File.Exists(item.FilePath))
+                    {
+                        item.Status = "error";
+                        AddChainHistoryEntry(item, "error", "Файл плана не найден.");
+                        failedCount++;
+                        completed++;
+                        SendProgress("chain", true, completed, _chain.Count);
+                        SendChain();
+                        continue;
+                    }
+
+                    item.Status = "running";
+                    SendChain();
+                    SendState();
+
+                    try
+                    {
+                        if (!IsSteamClientRunning())
+                            throw new InvalidOperationException("Клиент Steam закрыт. Запуск следующего окна отменён.");
+                        string args = item.AppId > 0
+                            ? item.AppId.ToString(CultureInfo.InvariantCulture) + " --worker " + QuoteProcessArgument(item.FilePath)
+                            : "--worker " + QuoteProcessArgument(item.FilePath);
+                        args += SteamAccountArgument();
+                        var psi = new ProcessStartInfo
+                        {
+                            FileName = exePath,
+                            Arguments = args,
+                            UseShellExecute = false
+                        };
+
+                        using (var process = Process.Start(psi))
+                        {
+                            if (process == null)
+                                throw new InvalidOperationException("Не удалось запустить задачу " + item.Name);
+
+                            _activeChainProcess = process;
+                            using (token.Register(TerminateActiveChainProcess))
+                                await Task.Run(delegate { process.WaitForExit(); });
+
+                            _activeChainProcess = null;
+                            token.ThrowIfCancellationRequested();
+
+                            if (IsAsfFarmSelectedForCurrentAccount())
+                            {
+                                farmSwitchRequested = true;
+                                item.Status = "stopped";
+                                AddChainHistoryEntry(item, "stopped", "Операция завершена при переключении на фарм ASF.");
+                            }
+                            else if (_chainSkipRequested)
+                            {
+                                _chainSkipRequested = false;
+                                item.Status = "skipped";
+                                AddChainHistoryEntry(item, "skipped", "Пропущено пользователем.");
+                            }
+                            else if (process.ExitCode != 0)
+                            {
+                                item.Status = "error";
+                                failedCount++;
+                                AddChainHistoryEntry(item, "error", "Процесс завершился с кодом " + process.ExitCode);
+                            }
+                            else
+                            {
+                                item.Status = "done";
+                                AddChainHistoryEntry(item, "done", "AppID " + item.AppId);
+                            }
+                        }
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        _activeChainProcess = null;
+                        App.LogError("HandleStartChainAsync task " + item.AppId, ex);
+                        item.Status = "error";
+                        failedCount++;
+                        AddChainHistoryEntry(item, "error", ex.Message);
+                    }
+
+                    completed++;
+                    SendProgress("chain", true, completed, _chain.Count);
+                    SendChain();
+                }
+
+                if (failedCount > 0)
+                    SendToast("warn", "Цепочка завершена. Ошибок: " + failedCount + ". Можно повторить неудачную задачу.");
+                else if (farmSwitchRequested)
+                    SendToast("warn", "Цепочка завершена для переключения на фарм ASF.");
+                else
+                    SendToast("success", "Вся цепочка игр завершена.");
+            }
+            catch (OperationCanceledException)
+            {
+                if (_chainActiveIndex >= 0 && _chainActiveIndex < _chain.Count && _chain[_chainActiveIndex].Status == "running")
+                {
+                    _chain[_chainActiveIndex].Status = "stopped";
+                    AddChainHistoryEntry(_chain[_chainActiveIndex], "stopped", "Остановлено пользователем.");
+                }
+                SendToast("warn", "Цепочка остановлена.");
+            }
+            catch (Exception ex)
+            {
+                App.LogError("HandleStartChainAsync", ex);
+                if (_chainActiveIndex >= 0 && _chainActiveIndex < _chain.Count)
+                {
+                    var item = _chain[_chainActiveIndex];
+                    item.Status = "error";
+                    AddChainHistoryEntry(item, "error", ex.Message);
+                }
+                SendToast("error", "Ошибка цепочки: " + ex.Message);
+            }
+            finally
+            {
+                _activeChainProcess = null;
+                _chainRunning = false;
+                _chainPaused = false;
+                _chainFarmStopRequested = false;
+                if (_chainPauseGate.CurrentCount == 0) _chainPauseGate.Release();
+                _chainActiveIndex = -1;
+                SendProgress("chain", false, completed, _chain.Count);
+                SendChain();
+                SendState();
+                if (ReferenceEquals(_chainCts, chainCts)) _chainCts = null;
+                chainCts.Dispose();
+            }
+        }
+
+        private static bool IsSteamClientRunning()
+        {
+            Process[] processes;
+            try
+            {
+                processes = Process.GetProcessesByName("steam");
+            }
+            catch
+            {
+                return false;
+            }
+
+            bool running = false;
+            foreach (Process process in processes)
+            {
+                using (process)
+                {
+                    try
+                    {
+                        if (!process.HasExited) running = true;
+                    }
+                    catch
+                    {
+                    }
+                }
+            }
+
+            return running;
+        }
+
+        private void RefreshSteamAccountStatus()
+        {
+            if (!IsSteamClientRunning())
+            {
+                _steamId = 0;
+                _steamConnected = false;
+                _persona = "Steam";
+                _personaAvatar = "";
+                _statusText = "Steam не запущен";
+                return;
+            }
+
+            if (_steamClient?.SteamUser != null)
+            {
+                try
+                {
+                    ulong steamId = _steamClient.SteamUser.GetSteamId();
+                    if (steamId > 0)
+                    {
+                        SetSteamAccount(steamId);
+                        return;
+                    }
+                }
+                catch
+                {
+                }
+            }
+
+            _steamId = 0;
+            _steamConnected = false;
+            _persona = "Steam";
+            _personaAvatar = "";
+            _statusText = "Steam запущен, аккаунт не обнаружен";
+        }
+
+        private void SetSteamAccount(ulong steamId)
+        {
+            bool changed = _steamId != steamId;
+            _steamId = steamId;
+            _steamConnected = true;
+            if (string.IsNullOrWhiteSpace(_persona) || _persona == "Steam")
+                _persona = "Аккаунт Steam";
+            _statusText = "Steam подключён • " + _steamId;
+            if (changed || (string.IsNullOrWhiteSpace(_personaAvatar) && DateTime.UtcNow >= _nextProfileHeaderRetryUtc))
+                _ = LoadSteamProfileHeaderAsync(_steamId);
+        }
+
+        private async Task LoadSteamProfileHeaderAsync(ulong steamId)
+        {
+            if (steamId == 0 || _profileHeaderSteamIdLoading == steamId) return;
+            _profileHeaderSteamIdLoading = steamId;
+            _nextProfileHeaderRetryUtc = DateTime.UtcNow.AddSeconds(30);
+            var requestCts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            _steamProfileRequestCts = requestCts;
+            try
+            {
+                using (var response = await _http.GetAsync($"https://steamcommunity.com/profiles/{steamId}?l=english", HttpCompletionOption.ResponseContentRead, requestCts.Token))
+                {
+                    response.EnsureSuccessStatusCode();
+                    string html = await response.Content.ReadAsStringAsync();
+                    if (_isClosing || _steamId != steamId || requestCts.IsCancellationRequested) return;
+
+                    var titleMatch = Regex.Match(html, @"<meta\s+property=['""]og:title['""]\s+content=['""]([^'""]+)", RegexOptions.IgnoreCase);
+                    var imageMatch = Regex.Match(html, @"<meta\s+property=['""]og:image['""]\s+content=['""]([^'""]+)", RegexOptions.IgnoreCase);
+                    string persona = titleMatch.Success ? WebUtility.HtmlDecode(titleMatch.Groups[1].Value).Trim() : "Аккаунт Steam";
+                    persona = Regex.Replace(persona, @"^Steam Community\s*::\s*", "", RegexOptions.IgnoreCase).Trim();
+                    string avatar = imageMatch.Success ? WebUtility.HtmlDecode(imageMatch.Groups[1].Value).Trim() : "";
+
+                    if (!_isClosing && Dispatcher != null)
+                    {
+                        await Dispatcher.BeginInvoke(new Action(delegate
+                        {
+                            if (_isClosing || _steamId != steamId || requestCts.IsCancellationRequested) return;
+                            if (!string.IsNullOrWhiteSpace(persona)) _persona = persona;
+                            if (!string.IsNullOrWhiteSpace(avatar)) _personaAvatar = avatar;
+                            SendState();
+                        }));
+                    }
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) { App.LogError("LoadSteamProfileHeaderAsync", ex); }
+            finally
+            {
+                if (_profileHeaderSteamIdLoading == steamId) _profileHeaderSteamIdLoading = 0;
+                if (ReferenceEquals(_steamProfileRequestCts, requestCts)) _steamProfileRequestCts = null;
+                requestCts.Dispose();
+            }
+        }
+
+        private void StartSteamMonitor()
+        {
+            if (_steamMonitorTask != null) return;
+            _steamMonitorTask = MonitorSteamProcessAsync(_steamMonitorCts.Token);
+        }
+
+        private async Task MonitorSteamProcessAsync(CancellationToken token)
+        {
+            bool firstCheck = true;
+            try
+            {
+                while (!token.IsCancellationRequested)
+                {
+                    using (var checkCts = CancellationTokenSource.CreateLinkedTokenSource(token))
+                    {
+                        checkCts.CancelAfter(TimeSpan.FromSeconds(4));
+                        Task<bool> checkTask = Task.Run(() => IsSteamClientRunning(), checkCts.Token);
+                        Task timeoutTask = Task.Delay(TimeSpan.FromSeconds(4), token);
+                        if (await Task.WhenAny(checkTask, timeoutTask) == checkTask)
+                        {
+                            bool running = await checkTask;
+                            int previous = Interlocked.Exchange(ref _steamProcessState, running ? 1 : 0);
+                            if (firstCheck || previous != (running ? 1 : 0))
+                            {
+                                if (previous == 1 && !running) CancelSteamOperations();
+                                await Dispatcher.InvokeAsync(() => HandleSteamProcessTransition(running), DispatcherPriority.Background).Task;
+                            }
+                        }
+                        else
+                        {
+                            checkCts.Cancel();
+                            _ = checkTask.ContinueWith(t => { var ignored = t.Exception; }, CancellationToken.None,
+                                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                        }
+                    }
+                    firstCheck = false;
+                    await Task.Delay(TimeSpan.FromSeconds(20), token);
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex)
+            {
+                if (!token.IsCancellationRequested) App.LogError("MonitorSteamProcessAsync", ex);
+            }
+            finally
+            {
+                if (token.IsCancellationRequested)
+                    try { _steamMonitorCts.Dispose(); } catch { }
+            }
+        }
+
+        private void CancelSteamOperations()
+        {
+            try { _steamProfileRequestCts?.Cancel(); } catch { }
+            try { _profileStatsCts?.Cancel(); } catch { }
+            try { _rarityRequestCts?.Cancel(); } catch { }
+            try { _librarySyncCts?.Cancel(); } catch { }
+            try { _statsTcs?.TrySetCanceled(); } catch { }
+            try { _runCts?.Cancel(); } catch { }
+            try { _chainCts?.Cancel(); } catch { }
+        }
+
+        private void HandleSteamProcessTransition(bool running)
+        {
+            if (_isClosing) return;
+            if (running)
+            {
+                _steamOfflineStateSent = false;
+                if (_activeAppId == 0 && _steamClient == null) InitializeSteamLibrarySession();
+                else RefreshSteamAccountStatus();
+            }
+            else
+            {
+                _steamCallbackTimer.Stop();
+                DisposeSteamClient();
+                _steamId = 0;
+                _steamConnected = false;
+                _persona = "Steam";
+                _personaAvatar = "";
+                _statusText = "Steam не запущен";
+                if (_bulkRunnerActive) HandleStopBulkQueue();
+            }
+            if (running || !_steamOfflineStateSent)
+            {
+                SendState();
+                if (!running) _steamOfflineStateSent = true;
+            }
+        }
+
+        private void HandleSteamCallbackFailure(Exception ex)
+        {
+            _steamCallbackTimer.Stop();
+            if (_isClosing) return;
+            CancelSteamOperations();
+            DisposeSteamClient();
+            _steamId = 0;
+            _steamConnected = false;
+            _persona = "Steam";
+            _personaAvatar = "";
+            _statusText = IsSteamClientRunning() ? "Steam запущен, подключение недоступно" : "Steam не запущен";
+            if (_bulkRunnerActive) HandleStopBulkQueue();
+            App.LogError("Steam callbacks disconnected", ex);
+            if (!_steamOfflineStateSent)
+            {
+                SendState();
+                _steamOfflineStateSent = true;
+            }
+        }
+
+        private void InitializeSteamLibrarySession(bool identityOnly = false)
+        {
+            if (_gameScope || (!identityOnly && !_isHubWindow)) return;
+            Client client = null;
+            try
+            {
+                DisposeSteamClient();
+                Environment.SetEnvironmentVariable("SteamAppId", null, EnvironmentVariableTarget.Process);
+                Environment.SetEnvironmentVariable("SteamGameId", null, EnvironmentVariableTarget.Process);
+
+                client = new Client();
+                client.Initialize(0);
+                _steamClient = client;
+                client = null;
+                RefreshSteamAccountStatus();
+            }
+            catch (Exception ex)
+            {
+                try { client?.Dispose(); } catch { }
+                App.LogError("InitializeSteamLibrarySession", ex);
+                RefreshSteamAccountStatus();
+            }
+            finally
+            {
+                if (_steamClient != null) _steamCallbackTimer.Start();
+                else _steamCallbackTimer.Stop();
+            }
+        }
+
+        private void InitializeSteamForGame(uint appId)
+        {
+            if (!_gameScope || _gameToken.IsCancellationRequested || _steamClient != null ||
+                appId == 0 || appId != _activeAppId)
+                throw new InvalidOperationException("No active game scope.");
+            if (!IsSteamClientRunning()) throw new InvalidOperationException("Клиент Steam не запущен.");
+
+            string id = appId.ToString(CultureInfo.InvariantCulture);
+            Environment.SetEnvironmentVariable("SteamAppId", id, EnvironmentVariableTarget.Process);
+            Environment.SetEnvironmentVariable("SteamGameId", id, EnvironmentVariableTarget.Process);
+
+            Client client = null;
+            try
+            {
+                client = new Client();
+                try { client.Initialize(appId); }
+                finally { RegisterSteamGameProcess(); }
+                _steamClient = client;
+                client = null;
+                RefreshSteamAccountStatus();
+                RegisterSteamGameProcess();
+
+                _statsTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                _statsCallback = _steamClient.CreateAndRegisterCallback<UserStatsReceived>();
+                _statsCallback.OnRun += OnUserStatsReceived;
+            }
+            catch
+            {
+                try { client?.Dispose(); } catch { }
+                DisposeSteamClient();
+                throw;
+            }
+            finally
+            {
+                if (_steamClient != null) _steamCallbackTimer.Start();
+                else _steamCallbackTimer.Stop();
+            }
+        }
+
+        private void DisposeSteamClient()
+        {
+            _steamCallbackTimer?.Stop();
+            try { if (_statsCallback != null) _statsCallback.OnRun -= OnUserStatsReceived; } catch { }
+            try
+            {
+                _steamClient?.Dispose();
+            }
+            catch { if (_gameScope) _gameDisposalFailed = true; }
+            finally
+            {
+                _steamClient = null;
+                _statsCallback = null;
+                _statsTcs = null;
+                _reservedSteamAccount = null;
+            }
+        }
+
+        private void OnUserStatsReceived(SAM.API.Types.UserStatsReceived param)
+        {
+            if (param.GameId != _activeAppId) return;
+
+            try { _statsTcs?.TrySetResult(param.Result == 1); } catch { }
+
+            if (_isClosing || _gameScope) return;
+            try
+            {
+                Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    if (_isClosing || _activeAppId != param.GameId) return;
+                    RefreshUnlockedStatesFromSteam();
+                    if (param.Result == 1) UpdateLibraryAchievementSnapshot((uint)param.GameId);
+                    SendAchievements();
+                    SendTimeline();
+                    SendState();
+                }));
+            }
+            catch { }
+        }
+
+        private void RefreshUnlockedStatesFromSteam()
+        {
+            if (_steamClient?.SteamUserStats == null) return;
+
+            foreach (var a in _allItems)
+            {
+                bool achieved = false;
+                if (_steamClient.SteamUserStats.GetAchievement(a.Id, out achieved))
+                {
+                    a.IsAlreadyUnlocked = achieved;
+                    if (achieved)
+                    {
+                        a.IsSelected = false;
+                        a.QueueOrder = null;
+                        a.StatusText = "Открыто";
+                        a.StatusKind = "unlocked";
+                    }
+                    else if (!a.IsSelected && !string.Equals(a.StatusKind, "error", StringComparison.OrdinalIgnoreCase))
+                    {
+                        a.StatusText = "Закрыто";
+                        a.StatusKind = "locked";
+                    }
+                }
+            }
+        }
+
+        private bool _asfPageBusy;
+        private bool _asfSnapshotPending;
+        private long _asfPageRevision;
+        private AsfIntegration.ActivityView _activityView;
+        private CancellationTokenSource _steamSwitchWait;
+        private bool _canCancelSteamSwitch;
+        private sealed class GameExitConsent
+        {
+            public string Ticket, Account, Action;
+            public HashSet<(int Pid, long Started)> Processes;
+        }
+        private GameExitConsent _gameExitConsent;
+        private static EventWaitHandle _gameProcessTracked;
+        private DispatcherTimer _gameProcessExitMonitor;
+
+        private static HashSet<(int Pid, long Started)> FindSteamGameProcesses(string account)
+        {
+            var result = new HashSet<(int Pid, long Started)>();
+            using (var self = Process.GetCurrentProcess())
+            {
+                string executable = self.MainModule.FileName;
+                foreach (var candidate in Process.GetProcessesByName(self.ProcessName))
+                using (candidate)
+                {
+                    if (candidate.Id == self.Id) continue;
+                    try
+                    {
+                        if (candidate.HasExited || !string.Equals(candidate.MainModule?.FileName, executable,
+                            StringComparison.OrdinalIgnoreCase)) continue;
+                        long start = candidate.StartTime.ToUniversalTime().Ticks;
+                        if (Sam.SteamActivity.SteamActivitySwitchSignal.HasGameProcess(account, candidate.Id, start))
+                            result.Add((candidate.Id, start));
+                    }
+                    catch (InvalidOperationException) { }
+                    catch (System.ComponentModel.Win32Exception) { }
+                }
+            }
+            return result;
+        }
+
+        private static async Task<bool> WaitForSteamGameProcessExitAsync(string account,
+            (int Pid, long Started) identity, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            Process process;
+            try { process = Process.GetProcessById(identity.Pid); }
+            catch (ArgumentException) { return true; }
+            using (process)
+            {
+                try
+                {
+                    if (process.HasExited || process.StartTime.ToUniversalTime().Ticks != identity.Started) return true;
+                    if (!Sam.SteamActivity.SteamActivitySwitchSignal.RequestGameProcessExit(account, identity.Pid, identity.Started))
+                        return process.HasExited;
+                    bool exited = await Task.Run(() => process.WaitForExit(10000), token).ConfigureAwait(false);
+                    token.ThrowIfCancellationRequested();
+                    return exited;
+                }
+                catch (InvalidOperationException) { return false; }
+                catch (System.ComponentModel.Win32Exception) { return false; }
+            }
+        }
+
+        private void RegisterSteamGameProcess()
+        {
+            // Interactive achievement windows are separate processes. Once Steam tracks this PID,
+            // releasing the pipe alone does not remove its game status.
+            if (_gameProcessTracked != null || _isHubWindow || _bulkWorkerMode ||
+                !string.IsNullOrWhiteSpace(_workerPlanPath)) return;
+            ulong account = ReadGameAccount();
+            if (account == 0) return;
+            using (var self = Process.GetCurrentProcess())
+                _gameProcessTracked = Sam.SteamActivity.SteamActivitySwitchSignal.TrackGameProcess(
+                    account.ToString(CultureInfo.InvariantCulture), self.Id, self.StartTime.ToUniversalTime().Ticks);
+            _gameProcessExitMonitor = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+            _gameProcessExitMonitor.Tick += async (sender, args) =>
+            {
+                if (_isClosing || !_gameProcessTracked.WaitOne(0)) return;
+                _gameProcessExitMonitor.Stop();
+                _drainingAsf = true;
+                var pending = _asfOperation;
+                if (pending != null)
+                {
+                    try { await pending; }
+                    catch (Exception ex) { System.Diagnostics.Debug.WriteLine("SAM game process exit: " + ex.GetType().Name); }
+                }
+                if (!_isClosing) CloseWithoutPrompt();
+            };
+            _gameProcessExitMonitor.Start();
+        }
+
+
+        private static bool? ReadWindowsInternetStatus()
+        {
+            if (!System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable()) return false;
+            object manager = null;
+            try
+            {
+                var type = Type.GetTypeFromCLSID(new Guid("DCB00C01-570F-4A9B-8D69-199FDBA5723B"));
+                manager = Activator.CreateInstance(type);
+                return type.InvokeMember("IsConnectedToInternet", System.Reflection.BindingFlags.GetProperty,
+                    null, manager, null) as bool?;
+            }
+            catch (Exception ex) when (ex is COMException || ex is System.Reflection.TargetInvocationException ||
+                ex is MissingMemberException || ex is InvalidCastException) { return null; }
+            finally { if (manager != null && Marshal.IsComObject(manager)) Marshal.ReleaseComObject(manager); }
+        }
+
+        private void PostActivity(AsfIntegration.ActivityView activity)
+        {
+            PostJson(new { type = "steamActivity", activity, canCancel = _isHubWindow
+                ? activity.FarmWaitSince.HasValue && !_asfPageBusy
+                : activity.Kind == "toSam" && _canCancelSteamSwitch });
+        }
+
+
+        private string AsfAccountKey => _steamId > 0 ? _steamId.ToString(CultureInfo.InvariantCulture) :
+            _startupSteamAccountId > 0 ? _startupSteamAccountId.ToString(CultureInfo.InvariantCulture) : "";
+
+        private async Task SendAsfSnapshotAsync()
+        {
+            if (_asfSnapshotPending || _isClosing) return;
+            var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            if (!_isHubWindow)
+            {
+                var shared = _asfIntegration.ReadActivity(AsfAccountKey, now);
+                if (_canCancelSteamSwitch &&
+                    (shared == null || shared.Kind != "toSam"))
+                    shared = AsfIntegration.BuildActivity(AsfAccountKey, new AsfIntegration.AuthPrompt(), false, _steamConnected,
+                        null, false, "toSam", now, _activityView);
+                var view = shared ?? AsfIntegration.BuildActivity(AsfAccountKey, new AsfIntegration.AuthPrompt(), false,
+                    _steamConnected, null, _gameScope, null, now, null);
+                if (shared == null && !string.IsNullOrEmpty(AsfAccountKey) && !_gameScope) view.Kind = "checking";
+                _activityView = view;
+                PostActivity(view);
+                return;
+            }
+            if (_asfPageBusy)
+            {
+                if (_activityView?.Kind == "toAsf" && _activityView.Account == AsfAccountKey)
+                {
+                    _activityView.Observed = now;
+                    _asfIntegration.PublishActivity(_activityView);
+                    PostActivity(_activityView);
+                }
+                return;
+            }
+            _asfSnapshotPending = true;
+            try
+            {
+                string key = AsfAccountKey;
+                long revision = _asfPageRevision;
+                var saved = _asfIntegration.Load();
+                bool IsCurrent() => !_isClosing && !_asfPageBusy && revision == _asfPageRevision && key == AsfAccountKey;
+                var snapshot = await _asfIntegration.GetAuthPromptAsync(saved, key, _asfLifetime.Token, IsCurrent);
+                if (snapshot == null || !IsCurrent()) return;
+
+                string process = _asfIntegration.GetAsfProcessStatus();
+                string launch = _asfIntegration.GetLaunchStatus(saved);
+                const string ipcReady = "ASF запущен. IPC доступен.";
+                if (snapshot.Available && (launch == null || launch == ipcReady || launch == "Связь с IPC потеряна."))
+                    launch = snapshot.CanStart ? "ASF запущен. IPC доступен. Можно запускать бота" : ipcReady;
+                else if (snapshot.Ipc != null && !snapshot.Available && launch == ipcReady)
+                    launch = null;
+                saved.Bindings.TryGetValue(key, out string bot);
+                bool samActive = _gameScope || _bulkRunnerActive || _chainRunning ||
+                    (!string.IsNullOrEmpty(bot) && HasAsfSwitchConflict(bot));
+                long? samSince = string.IsNullOrEmpty(bot) ? null : await _asfIntegration.GetSamSwitchStartedAsync(key, _asfLifetime.Token);
+                string switching = !string.IsNullOrEmpty(bot) && Sam.SteamActivity.SteamActivitySwitchSignal.HasPendingFarmSwitch(bot)
+                    ? "toAsf" : samSince.HasValue ? "toSam" : null;
+                if (!IsCurrent()) return;
+                bool runningAsf = process == "ASF запущен из SAM" || process == "ASF уже запущен";
+                _activityView = AsfIntegration.BuildActivity(key, snapshot, runningAsf,
+                    _steamConnected, ReadWindowsInternetStatus(), samActive, switching,
+                    DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), _activityView);
+                if (switching == "toSam") _activityView.Since = samSince;
+                _asfIntegration.PublishActivity(_activityView);
+                PostActivity(_activityView);
+                PostJson(new { type = "asfSnapshot", revision, key, bot = bot ?? "", saved.Enabled, process, launch, snapshot });
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine("ASF status: " + ex.GetType().Name);
+                if (!_isClosing && !_asfPageBusy)
+                {
+                    _activityView = new AsfIntegration.ActivityView { Account = AsfAccountKey, Kind = "checking",
+                        Observed = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() };
+                    _asfIntegration.PublishActivity(_activityView);
+                    PostActivity(_activityView);
+                }
+            }
+            finally { _asfSnapshotPending = false; }
+        }
+
+        private bool HasAsfSwitchConflict(string bot)
+        {
+            return _bulkRunnerActive || _chainRunning || (_asfOperation != null && !_asfOperation.IsCompleted) ||
+                Sam.SteamActivity.SteamActivitySwitchSignal.HasActiveSam(bot);
+        }
+
+        private async Task HandleAsfPageAsync(string command, Dictionary<string, object> message)
+        {
+            string requestId = GetString(message, "requestId");
+            if (_asfPageBusy)
+            {
+                PostJson(new { type = "asfPage", requestId, data = new { error = AsfPageText(
+                    "Предыдущая команда ASF ещё выполняется.",
+                    "The previous ASF command is still running.") } });
+                return;
+            }
+            _asfPageBusy = true;
+            long revision = ++_asfPageRevision;
+            try
+            {
+                if (command == "asfLoad" && _steamId == 0 && _steamClient == null &&
+                    (_asfOperation == null || _asfOperation.IsCompleted) && IsSteamClientRunning())
+                    InitializeSteamLibrarySession();
+                string key = AsfAccountKey;
+                var saved = _asfIntegration.Load();
+                string status = command == "asfLoad" ? "" : _asfIntegration.GetAsfProcessStatus();
+                if (command == "asfSave")
+                {
+                    string bot = GetString(message, "bot").Trim();
+                    string requestedAccount = GetString(message, "account");
+                    if ((requestedAccount.Length != 0 && key != requestedAccount) || (bot.Length != 0 && key.Length == 0))
+                    {
+                        PostJson(new { type = "asfPage", requestId, data = new { error = AsfPageText(
+                            "Откройте Steam, войдите в нужный аккаунт и заново откройте вкладку, чтобы сохранить привязку бота.",
+                            "Sign in to the intended Steam account and reopen the tab to save the bot binding.") } });
+                        return;
+                    }
+                    var next = _asfIntegration.Load();
+                    if (next.Bindings.Keys.Any(boundAccount => !string.Equals(boundAccount, key, StringComparison.Ordinal)))
+                    {
+                        PostJson(new { type = "asfPage", requestId, data = new { error = AsfPageText(
+                            "SAM поддерживает один привязанный Steam-аккаунт. Снимите старую привязку в расширенных настройках ASF.",
+                            "SAM currently supports one bound Steam account. Remove the older binding in advanced ASF settings.") } });
+                        return;
+                    }
+                    next.Enabled = GetBool(message, "enabled");
+                    next.Address = GetString(message, "address").Trim();
+                    next.ExecutablePath = AsfIntegration.ResolveExecutablePath(GetString(message, "executablePath"));
+                    next.LeaveRunningOnSamClose = GetBool(message, "leaveRunningOnSamClose");
+                    if (key.Length != 0 && requestedAccount == key)
+                    {
+                        if (bot.Length == 0) next.Bindings.Remove(key);
+                        else next.Bindings[key] = bot;
+                    }
+                    else if (bot.Length != 0)
+                    {
+                        PostJson(new { type = "asfPage", requestId, data = new { error = AsfPageText(
+                            "Аккаунт Steam определён. Заново откройте вкладку и сохраните привязку.",
+                            "Steam account detected. Reopen this tab and save the binding.") } });
+                        return;
+                    }
+                    var password = GetString(message, "password");
+                    if (password.Length != 0) next.SetPassword(password);
+                    _asfIntegration.Save(next, saved);
+                    saved = next;
+                    status = "Настройки сохранены. " + _asfIntegration.GetAsfProcessStatus();
+                }
+                else if (command == "asfControl")
+                {
+                    if (key != GetString(message, "account")) throw new InvalidOperationException();
+                    string action = GetString(message, "action");
+                    bool startFarm = (action == "start" || action == "resume") && saved.Enabled &&
+                        saved.Bindings.TryGetValue(key, out _);
+                    string boundBot = startFarm ? saved.Bindings[key] : null;
+                    bool activeSam = startFarm && HasAsfSwitchConflict(boundBot);
+                    var currentProcesses = startFarm ? FindSteamGameProcesses(key) : new HashSet<(int Pid, long Started)>();
+                    var previousConsent = _gameExitConsent;
+                    _gameExitConsent = null;
+                    bool consent = GetBool(message, "stopCurrentSam") && previousConsent != null &&
+                        previousConsent.Account == key && previousConsent.Action == action &&
+                        previousConsent.Ticket == GetString(message, "switchTicket");
+                    var allowed = consent ? previousConsent.Processes : new HashSet<(int Pid, long Started)>();
+                    void RequestSwitchConfirmation(HashSet<(int Pid, long Started)> processes)
+                    {
+                        _gameExitConsent = new GameExitConsent { Ticket = Guid.NewGuid().ToString("N"),
+                            Account = key, Action = action, Processes = processes };
+                        PostJson(new { type = "asfPage", requestId, revision, data = new { needsSwitchConfirmation = true,
+                            action, key, switchTicket = _gameExitConsent.Ticket, closeGameWindows = processes.Count } });
+                    }
+                    if ((activeSam && !consent) || !currentProcesses.IsSubsetOf(allowed))
+                    {
+                        RequestSwitchConfirmation(currentProcesses);
+                        return;
+                    }
+                    bool switchingToFarm = startFarm && consent && (activeSam || currentProcesses.Count != 0);
+                    HashSet<(int Pid, long Started)> needsConsent = null;
+                    async Task<string> ReleaseGameProcesses(CancellationToken token)
+                    {
+                        // This callback runs with both existing reservations held. Recheck the approved PIDs
+                        // before signaling any window, and wait on process exit rather than the SAM event.
+                        var live = FindSteamGameProcesses(key);
+                        if (!live.IsSubsetOf(allowed))
+                        {
+                            needsConsent = live;
+                            return "Game process release needs consent.";
+                        }
+                        var exits = await Task.WhenAll(live.Select(pid => WaitForSteamGameProcessExitAsync(key, pid, token)))
+                            .ConfigureAwait(false);
+                        return exits.All(exited => exited) ? null : "Game process release not confirmed.";
+                    }
+                    if (startFarm)
+                    {
+                        _activityView = AsfIntegration.BuildActivity(key, new AsfIntegration.AuthPrompt(), true,
+                            _steamConnected, null, false, "toAsf", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), _activityView);
+                        _asfIntegration.PublishActivity(_activityView);
+                        PostActivity(_activityView);
+                    }
+                    Task<string> controlTask = _asfIntegration.ControlAsync(key, action, switchingToFarm, _asfLifetime.Token,
+                        startFarm ? (Func<CancellationToken, Task<string>>)ReleaseGameProcesses : null);
+                    if (switchingToFarm)
+                    {
+                        if (_bulkRunnerActive) HandleStopBulkQueue();
+                        if (_chainRunning)
+                        {
+                            _chainFarmStopRequested = true;
+                            if (_chainPaused) HandlePauseChain(false);
+                        }
+                    }
+                    status = (await controlTask).Split('\n')[0];
+                    if (needsConsent != null)
+                    {
+                        RequestSwitchConfirmation(needsConsent);
+                        return;
+                    }
+                    if (startFarm && (status.StartsWith("Бот подключён.", StringComparison.Ordinal) || status == "Фарм карточек идёт.")) status = "";
+                }
+                else if (command == "asfCancelWait")
+                {
+                    if (_activityView?.Account == key && _activityView.FarmWaitSince.HasValue &&
+                        long.TryParse(GetString(message, "since"), out long since) && _activityView.FarmWaitSince == since)
+                    {
+                        status = (await _asfIntegration.ControlAsync(key, "stop", _asfLifetime.Token)).Split('\n')[0];
+                        if (status == "Команда подтверждена.")
+                        {
+                            status = AsfPageText("Ожидание отменено. Бот ASF остановлен.", "Wait cancelled. The ASF bot has stopped.");
+                            _activityView = AsfIntegration.BuildActivity(key, new AsfIntegration.AuthPrompt(), false,
+                                _steamConnected, ReadWindowsInternetStatus(), false, null,
+                                DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), null);
+                            _asfIntegration.PublishActivity(_activityView);
+                            PostActivity(_activityView);
+                            SendToast("info", status);
+                        }
+                        else SendToast("error", status);
+                    }
+                    else status = AsfPageText("Ожидание уже завершилось. Проверьте текущее состояние ASF.",
+                        "The wait has already ended. Check the current ASF state.");
+                }
+                else if (command == "asfCreateBot")
+                {
+                    if (key.Length == 0 || key != GetString(message, "account") || !GetBool(message, "confirmedAccount"))
+                        throw new InvalidOperationException("Steam account confirmation is required.");
+                    status = await _asfIntegration.CreateBotAsync(saved, key, GetString(message, "bot"),
+                        GetString(message, "steamLogin"), GetString(message, "steamPassword"), _asfLifetime.Token);
+                    saved = _asfIntegration.Load();
+                }
+                else if (command == "asfBotInput")
+                {
+                    if (key == "") throw new InvalidOperationException();
+                    if (!saved.Bindings.TryGetValue(key, out string inputBot) ||
+                        !string.Equals(inputBot, GetString(message, "bot"), StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException("No matching ASF bot binding.");
+                    int type = 0;
+                    int.TryParse(GetString(message, "inputType"), NumberStyles.Integer, CultureInfo.InvariantCulture, out type);
+                    status = await _asfIntegration.SubmitBotInputAsync(saved, inputBot, type,
+                        GetString(message, "value"), _asfLifetime.Token);
+                }
+                else if (command == "asfStartProcess")
+                {
+                    status = _asfIntegration.QueueLaunch(saved, _asfLifetime.Token);
+                }
+                else if (command == "asfStopProcess")
+                    status = await _asfIntegration.StopAsfProcessAsync(saved, _asfLifetime.Token);
+                saved.Bindings.TryGetValue(key, out string binding);
+                PostJson(new { type = "asfPage", requestId, revision, data = new { key, saved.Enabled, saved.Address, saved.ExecutablePath,
+                    saved.LeaveRunningOnSamClose, bot = binding ?? "", status } });
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine("ASF page: " + command + ", " + ex.GetType().Name);
+                string error;
+                if (command == "asfStartProcess" && ex is FileNotFoundException)
+                    error = AsfPageText("Не найден ArchiSteamFarm.exe. Очистите поле пути, чтобы использовать встроенный ASF, и сохраните настройки.",
+                        "ArchiSteamFarm.exe was not found. Clear the path to use bundled ASF, then save the settings.");
+                else if (command == "asfSave" && ex is IOException)
+                    error = AsfPageText("Не удалось записать настройки ASF. Если открыта операция с достижениями, завершите её и повторите сохранение.",
+                        "Could not write ASF settings. If an achievement operation is running, finish it and save again.");
+                else if (command == "asfSave" && (ex is ArgumentException || ex is FormatException || ex is InvalidOperationException))
+                    error = AsfPageText("Проверьте локальный адрес IPC и имя бота. Для имени используйте буквы, цифры, дефис или подчёркивание.",
+                        "Check the local IPC address and bot name. Use letters, digits, hyphens or underscores for the name.");
+                else
+                    error = AsfPageText("Действие ASF не выполнено (" + ex.GetType().Name + ").",
+                        "ASF action failed (" + ex.GetType().Name + ").");
+                PostJson(new { type = "asfPage", requestId, revision, data = new { error } });
+            }
+            finally { _asfPageBusy = false; }
+        }
+
+        private string AsfPageText(string russian, string english) =>
+            string.Equals(_settings.Language, "english", StringComparison.OrdinalIgnoreCase) ? english : russian;
+
+        private bool _gameScope;
+        private bool _gameDisposalFailed;
+        private CancellationToken _gameToken;
+        private Func<CancellationToken, Task> _verifyGameScope;
+
+        private bool CanWriteSteamStats()
+        {
+            if (!_gameScope || _gameToken.IsCancellationRequested || _isClosing ||
+                _activeAppId == 0 || _steamClient?.SteamUserStats == null) return false;
+            if (!_reservedSteamAccount.HasValue) return true;
+            try { return _steamClient.SteamUser.GetSteamId() == _reservedSteamAccount.Value; }
+            catch { return false; }
+        }
+
+        private async Task EnsureGameWriteAsync()
+        {
+            if (!CanWriteSteamStats()) throw new InvalidOperationException("Steam session unavailable.");
+            if (_verifyGameScope != null) await _verifyGameScope(_gameToken);
+            if (!CanWriteSteamStats()) throw new InvalidOperationException("Steam session unavailable.");
+        }
+
+        private async Task<bool> OpenGameAsync(uint appId)
+        {
+            if (appId == 0 || _isHubWindow || _openingGame || _isClosing || _drainingAsf) return false;
+            _activeAppId = appId;
+            _lastStatsReceived = false;
+            _activeGameName = _library.FirstOrDefault(x => x.AppId == appId)?.Name ?? ("AppID " + appId);
+            LoadAchievementsFromSchema(appId);
+            _statusText = "AppID " + appId + " • " + _activeGameName;
+            SendState();
+            SendAchievements();
+            SendTimeline();
+            if (!_bulkWorkerMode && string.IsNullOrWhiteSpace(_workerPlanPath)) _ = LoadGlobalRarityAsync(appId);
+            // The workers fetch live stats inside their write operation.
+            if (_bulkWorkerMode || !string.IsNullOrWhiteSpace(_workerPlanPath)) return true;
+            try
+            {
+                var settings = _asfIntegration.Load();
+                if (!settings.Enabled && !settings.Bindings.ContainsKey(ReadGameAccount().ToString(CultureInfo.InvariantCulture)))
+                    return await RunGameOperationAsync(() => Task.FromResult(true));
+            }
+            catch
+            {
+                SendToast("error", "Не удалось прочитать настройки ASF.");
+                return false;
+            }
+            return true;
+        }
+
+        private async Task<bool> RunGameOperationAsync(Func<Task<bool>> operation)
+        {
+            if (_isHubWindow || _activeAppId == 0 || _openingGame || _isClosing || _drainingAsf) return false;
+            _openingGame = true;
+            bool result = false;
+            try
+            {
+                using (_asfIntegration.OpenSession())
+                {
+                    var settings = _asfIntegration.Load();
+                    if (!settings.Enabled)
+                    {
+                        ulong account = ReadGameAccount();
+                        string accountKey = account.ToString(CultureInfo.InvariantCulture);
+                        if (account > 0 && settings.Bindings.ContainsKey(accountKey))
+                        {
+                            bool? botConnected = await _asfIntegration.IsBotUsingSteamAsync(settings, accountKey, _asfLifetime.Token).ConfigureAwait(true);
+                            if (botConnected != false)
+                            {
+                                bool english = string.Equals(_settings.Language, "english", StringComparison.OrdinalIgnoreCase);
+                                SendToast("warn", english
+                                    ? "ASF is disabled in SAM and its bot state cannot be confirmed. Enable ASF IPC or stop the bot before using achievements."
+                                    : "ASF отключён в настройках SAM, состояние его бота не подтверждено. Включите ASF IPC или остановите бота перед работой с достижениями.");
+                                return false;
+                            }
+                        }
+                        _asfOperation = RunWithoutAsfAsync();
+                    }
+                    else
+                    {
+                        ulong account = ReadGameAccount();
+                        if (account == 0) throw new InvalidOperationException("Steam account unavailable.");
+                        string accountKey = account.ToString(CultureInfo.InvariantCulture);
+                        Task<Sam.SteamActivity.ActivityResult> RunGuarded(bool consent, CancellationToken lifetime) =>
+                            _asfIntegration.RunAuthorizedAsync(settings, accountKey,
+                                async (verify, token) => await Dispatcher.InvokeAsync(async () =>
+                                {
+                                    result = await RunGameClientAsync(account, verify, token, operation);
+                                }).Task.Unwrap().ConfigureAwait(false), consent, lifetime, allowStopAsf: consent);
+
+                        _asfOperation = RunGuarded(false, _asfLifetime.Token);
+                        if (await _asfOperation == Sam.SteamActivity.ActivityResult.ConfirmationRequired)
+                        {
+                            if (!ConfirmSteamSwitch()) return false;
+                            using (var wait = CancellationTokenSource.CreateLinkedTokenSource(_asfLifetime.Token))
+                            {
+                                _steamSwitchWait = wait;
+                                _canCancelSteamSwitch = true;
+                                _activityView = AsfIntegration.BuildActivity(accountKey, new AsfIntegration.AuthPrompt(),
+                                    true, _steamConnected, null, false, "toSam", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), null);
+                                PostActivity(_activityView);
+                                try
+                                {
+                                    _asfOperation = RunGuarded(true, wait.Token);
+                                    await _asfOperation;
+                                }
+                                catch (OperationCanceledException) when (wait.IsCancellationRequested)
+                                {
+                                    if (!_isClosing)
+                                    {
+                                        SendToast("info", AsfPageText("Переключение на SAM отменено.", "The switch to SAM was cancelled."));
+                                        PostActivity(new AsfIntegration.ActivityView { Account = accountKey, Kind = "checking",
+                                            Observed = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
+                                    }
+                                    return false;
+                                }
+                                finally
+                                {
+                                    _canCancelSteamSwitch = false;
+                                    _steamSwitchWait = null;
+                                }
+                            }
+                        }
+                    }
+                    var status = await _asfOperation;
+                    if (status != Sam.SteamActivity.ActivityResult.Completed)
+                        SendToast("error", AsfGameError(status));
+                    return status == Sam.SteamActivity.ActivityResult.Completed && result;
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine("Steam / ASF: " + ex.GetType().Name);
+                if (!_isClosing && !_drainingAsf)
+                {
+                    if (ex is OperationCanceledException && _asfIntegration.IsFarmModeSelected(AsfAccountKey))
+                        SendToast("info", "Операция SAM завершена для переключения на ASF.");
+                    else SendToast("error", ex is Sam.SteamActivity.SteamSessionReleaseException
+                        ? "Не удалось освободить Steam после операции SAM." :
+                          "Операция Steam прервана. Проверьте соединение и состояние ASF.");
+                }
+                return false;
+            }
+            finally
+            {
+                _asfOperation = null;
+                _openingGame = false;
+            }
+
+            async Task<Sam.SteamActivity.ActivityResult> RunWithoutAsfAsync()
+            {
+                await Task.Yield();
+                result = await RunGameClientAsync(null, null, _asfLifetime.Token, operation);
+                return Sam.SteamActivity.ActivityResult.Completed;
+            }
+        }
+
+        private bool ConfirmSteamSwitch()
+        {
+            var dialog = new Window
+            {
+                Owner = this, Title = "Steam", Width = 430, SizeToContent = SizeToContent.Height,
+                ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                ShowInTaskbar = false
+            };
+            var content = new System.Windows.Controls.StackPanel { Margin = new Thickness(20) };
+            content.Children.Add(new System.Windows.Controls.TextBlock
+            {
+                Text = AsfPageText("Сейчас выполняется другая операция Steam. Одновременное выполнение этих операций недоступно. Продолжение приведёт к остановке текущей операции.",
+                    "Another Steam operation is running. Continuing will stop the current operation."),
+                TextWrapping = TextWrapping.Wrap
+            });
+            var buttons = new System.Windows.Controls.StackPanel
+            {
+                Orientation = System.Windows.Controls.Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
+                Margin = new Thickness(0, 16, 0, 0)
+            };
+            buttons.Children.Add(new System.Windows.Controls.Button
+            {
+                Content = AsfPageText("Отмена", "Cancel"), IsCancel = true, MinWidth = 92, Margin = new Thickness(0, 0, 8, 0)
+            });
+            var confirm = new System.Windows.Controls.Button { Content = AsfPageText("Переключиться", "Switch"), MinWidth = 110 };
+            confirm.Click += (sender, args) => dialog.DialogResult = true;
+            buttons.Children.Add(confirm);
+            content.Children.Add(buttons);
+            dialog.Content = content;
+            return dialog.ShowDialog() == true;
+        }
+
+        private ulong ReadGameAccount()
+        {
+            // The hub passes its already-verified Steam64 ID to child windows.
+            // Initializing a second Client with AppID 0 here poisons the game
+            // process's Steamworks AppID context and causes appID mismatch.
+            return _steamId > 0 ? _steamId : _startupSteamAccountId;
+        }
+
+        private async Task<bool> RunGameClientAsync(ulong? account, Func<CancellationToken, Task> verify,
+            CancellationToken token, Func<Task<bool>> operation)
+        {
+            token.ThrowIfCancellationRequested();
+            if (verify != null) await verify(token);
+            token.ThrowIfCancellationRequested();
+            string previousAppId = Environment.GetEnvironmentVariable("SteamAppId", EnvironmentVariableTarget.Process);
+            string previousGameId = Environment.GetEnvironmentVariable("SteamGameId", EnvironmentVariableTarget.Process);
+            _canCancelSteamSwitch = false;
+            _gameScope = true;
+            PostActivity(AsfIntegration.BuildActivity(AsfAccountKey, new AsfIntegration.AuthPrompt(), false,
+                _steamConnected, null, true, null, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), null));
+            _gameDisposalFailed = false;
+            _gameToken = token;
+            _verifyGameScope = verify;
+            try
+            {
+                await OpenGameCoreAsync(_activeAppId, account);
+                token.ThrowIfCancellationRequested();
+                return CanWriteSteamStats() && _lastStatsReceived && await operation();
+            }
+            finally
+            {
+                DisposeSteamClient();
+                _gameScope = false;
+                _verifyGameScope = null;
+                Environment.SetEnvironmentVariable("SteamAppId", previousAppId, EnvironmentVariableTarget.Process);
+                Environment.SetEnvironmentVariable("SteamGameId", previousGameId, EnvironmentVariableTarget.Process);
+                if (_gameDisposalFailed) throw new Sam.SteamActivity.SteamSessionReleaseException();
+            }
+        }
+        private string AsfGameError(Sam.SteamActivity.ActivityResult status)
+        {
+            bool english = string.Equals(_settings.Language, "english", StringComparison.OrdinalIgnoreCase);
+            switch (status)
+            {
+                case Sam.SteamActivity.ActivityResult.Unbound:
+                    return english ? "Bind this Steam account to an ASF bot in Settings." : "Привяжите текущий аккаунт Steam к боту ASF в настройках.";
+                case Sam.SteamActivity.ActivityResult.Busy:
+                    return english ? "The Steam session or ASF bot is busy." : "Сессия Steam или бот ASF заняты.";
+                case Sam.SteamActivity.ActivityResult.StopFailed:
+                    return english ? "ASF rejected the stop command." : "ASF отклонил команду остановки. Операция SAM не началась.";
+                case Sam.SteamActivity.ActivityResult.RecoveryRequired:
+                    return english ? "ASF recovery required. Check the transition journal and bot before retrying." :
+                        "Требуется восстановление ASF. Проверьте журнал переходов и состояние бота.";
+                case Sam.SteamActivity.ActivityResult.Completed:
+                    return english ? "The Steam session did not open." : "Сессия Steam не открылась.";
+                default:
+                    return english ? "ASF disconnection could not be confirmed." : "Не удалось подтвердить отключение бота ASF.";
+            }
+        }
+
+        private async Task OpenGameCoreAsync(uint appId, ulong? expectedAccount)
+        {
+            if (!IsSteamClientRunning())
+            {
+                _steamConnected = false;
+                _steamId = 0;
+                _statusText = "Steam не запущен";
+                SendState();
+                SendToast("error", "Для открытия окна достижений запустите клиент Steam.");
+                return;
+            }
+            _activeAppId = appId;
+            _lastStatsReceived = false;
+            bool achievementStatsReceived = false;
+
+            var libEntry = _library.FirstOrDefault(x => x.AppId == appId);
+            _activeGameName = (libEntry != null && !string.IsNullOrWhiteSpace(libEntry.Name) && !libEntry.Name.StartsWith("App "))
+                ? libEntry.Name
+                : ("AppID " + appId);
+            _statusText = $"Подключение к игре (AppID {appId})...";
+
+            try
+            {
+                InitializeSteamForGame(appId);
+                if (expectedAccount.HasValue && _steamId != expectedAccount.Value)
+                {
+                    DisposeSteamClient();
+                    throw new InvalidOperationException("Steam account changed.");
+                }
+                _reservedSteamAccount = expectedAccount;
+                if (string.IsNullOrEmpty(_activeGameName) || _activeGameName.StartsWith("AppID "))
+                {
+                    try
+                    {
+                        string appName = _steamClient.SteamApps001.GetAppData(appId, "name");
+                        if (!string.IsNullOrWhiteSpace(appName)) _activeGameName = appName;
+                    }
+                    catch { }
+                }
+
+
+                if (_steamClient?.SteamUserStats != null && _steamId > 0)
+                {
+                    try
+                    {
+                        _steamClient.SteamUserStats.RequestUserStats(_steamId);
+                        if (_statsTcs != null)
+                        {
+                            await Task.WhenAny(_statsTcs.Task, Task.Delay(4000));
+                            achievementStatsReceived = _statsTcs.Task.IsCompleted && _statsTcs.Task.Result;
+                        }
+                    }
+                    catch { }
+                }
+
+                if (_schemaMissing && !_gameToken.IsCancellationRequested) LoadAchievementsFromSchema(appId);
+                RefreshUnlockedStatesFromSteam();
+            }
+            catch (Exception ex)
+            {
+                App.LogError("OpenGameAsync", ex);
+                if (expectedAccount.HasValue) DisposeSteamClient();
+                SendToast("error", "Ошибка подключения к AppID " + appId + ": " + ex.Message);
+            }
+
+            _lastStatsReceived = achievementStatsReceived;
+            if (achievementStatsReceived) UpdateLibraryAchievementSnapshot(appId);
+            _statusText = $"AppID {_activeAppId} • {_activeGameName}";
+            SendState();
+            SendAchievements();
+            SendTimeline();
+
+        }
+
+        private Dictionary<uint, int> ReadLocalSchemaAchievementCounts(IEnumerable<uint> appIds)
+        {
+            var counts = new Dictionary<uint, int>();
+            string steamPath = GetSteamInstallPath();
+            if (string.IsNullOrEmpty(steamPath)) return counts;
+            string statsPath = Path.Combine(steamPath, "appcache", "stats");
+            if (!Directory.Exists(statsPath)) return counts;
+
+            foreach (uint appId in appIds.Distinct())
+            {
+                string path = Path.Combine(statsPath, $"UserGameStatsSchema_{appId}.bin");
+                if (!File.Exists(path)) continue;
+                try
+                {
+                    var parsed = new List<AchievementItem>();
+                    CollectAchievementsRecursive(SimpleVdfNode.LoadBinary(path), parsed);
+                    counts[appId] = parsed.Count;
+                }
+                catch (Exception ex)
+                {
+                    App.LogError("ReadLocalSchemaAchievementCounts " + appId, ex);
+                }
+            }
+            return counts;
+        }
+
+        private void LoadAchievementsFromSchema(uint appId)
+        {
+            _allItems.Clear();
+            _schemaMissing = true;
+            _schemaPath = "";
+
+            string steamPath = GetSteamInstallPath();
+            if (string.IsNullOrEmpty(steamPath)) return;
+
+            string path = Path.Combine(steamPath, "appcache", "stats", $"UserGameStatsSchema_{appId}.bin");
+            _schemaPath = path;
+            if (!File.Exists(path)) return;
+
+            try
+            {
+                _schemaMissing = false;
+                var root = SimpleVdfNode.LoadBinary(path);
+                var parsed = new List<AchievementItem>();
+                CollectAchievementsRecursive(root, parsed);
+
+                int idx = 0;
+                foreach (var item in parsed)
+                {
+                    item.SchemaIndex = idx++;
+                    item.ApplyLanguage(_settings.Language);
+
+                    if (item.Name == item.Id && _steamClient?.SteamUserStats != null)
+                    {
+                        try
+                        {
+                            string attrName = _steamClient.SteamUserStats.GetAchievementDisplayAttribute(item.Id, "name");
+                            if (!string.IsNullOrEmpty(attrName)) item.Name = attrName;
+                        }
+                        catch { }
+                    }
+                    if (string.IsNullOrEmpty(item.Description) && _steamClient?.SteamUserStats != null)
+                    {
+                        try
+                        {
+                            string attrDesc = _steamClient.SteamUserStats.GetAchievementDisplayAttribute(item.Id, "desc");
+                            if (!string.IsNullOrEmpty(attrDesc)) item.Description = attrDesc;
+                        }
+                        catch { }
+                    }
+
+                    item.StatusText = "Закрыто";
+                    item.StatusKind = "locked";
+                    _allItems.Add(item);
+                }
+            }
+            catch (Exception ex)
+            {
+                App.LogError("LoadAchievementsFromSchema", ex);
+            }
+        }
+
+        private void CollectAchievementsRecursive(SimpleVdfNode node, List<AchievementItem> list)
+        {
+            if (node == null) return;
+
+            var bitsNode = node["bits"];
+            if (bitsNode.Children.Count > 0)
+            {
+                foreach (var ach in bitsNode.Children)
+                {
+                    string apiName = ach["name"].AsString("");
+                    if (string.IsNullOrEmpty(apiName) || list.Any(x => x.Id.Equals(apiName, StringComparison.OrdinalIgnoreCase)))
+                        continue;
+
+                    var display = ach["display"];
+                    list.Add(new AchievementItem
+                    {
+                        Id = apiName,
+                        IsHidden = display["hidden"].AsInt(0) == 1,
+                        IconNormal = display["icon"].AsString(""),
+                        IconLocked = display["icon_gray"].AsString(""),
+                        LocalizedNames = ExtractLangMap(display["name"]),
+                        LocalizedDescs = ExtractLangMap(display["desc"])
+                    });
+                }
+            }
+
+            foreach (var child in node.Children)
+                CollectAchievementsRecursive(child, list);
+        }
+
+        private Dictionary<string, string> ExtractLangMap(SimpleVdfNode node)
+        {
+            var dict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (node == null) return dict;
+
+            if (node.Children.Count == 0)
+            {
+                string val = node.AsString("");
+                if (!string.IsNullOrEmpty(val)) dict["english"] = val;
+                return dict;
+            }
+
+            foreach (var child in node.Children)
+            {
+                string val = child.AsString("");
+                if (!string.IsNullOrEmpty(val))
+                    dict[child.Name] = val;
+            }
+            return dict;
+        }
+
+        private async Task LoadGlobalRarityAsync(uint appId)
+        {
+            var requestCts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            try { _rarityRequestCts?.Cancel(); } catch { }
+            _rarityRequestCts = requestCts;
+            try
+            {
+                string url = $"https://api.steampowered.com/ISteamUserStats/GetGlobalAchievementPercentagesForApp/v0002/?gameid={appId}";
+                using (var response = await _http.GetAsync(url, HttpCompletionOption.ResponseContentRead, requestCts.Token))
+                {
+                response.EnsureSuccessStatusCode();
+                string json = await response.Content.ReadAsStringAsync();
+                var root = _json.Deserialize<Dictionary<string, object>>(json);
+
+                object apObj;
+                object listObj;
+                Dictionary<string, object> apDict = null;
+                ArrayList list = null;
+
+                if (root != null &&
+                    root.TryGetValue("achievementpercentages", out apObj) &&
+                    (apDict = apObj as Dictionary<string, object>) != null &&
+                    apDict.TryGetValue("achievements", out listObj) &&
+                    (list = listObj as ArrayList) != null)
+                {
+                    foreach (object entryObj in list)
+                    {
+                        requestCts.Token.ThrowIfCancellationRequested();
+                        var entry = entryObj as Dictionary<string, object>;
+                        if (entry == null) continue;
+                        string name = GetString(entry, "name");
+                        if (double.TryParse(GetString(entry, "percent"), NumberStyles.Any, CultureInfo.InvariantCulture, out double pct))
+                        {
+                            var item = _allItems.FirstOrDefault(x => string.Equals(x.Id, name, StringComparison.OrdinalIgnoreCase));
+                            if (item != null) item.GlobalPercent = pct;
+                        }
+                    }
+                }
+            }
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) { App.LogError("LoadGlobalRarityAsync", ex); }
+            finally
+            {
+                if (!_isClosing && _activeAppId == appId && !requestCts.IsCancellationRequested)
+                    SendAchievements();
+                if (ReferenceEquals(_rarityRequestCts, requestCts)) _rarityRequestCts = null;
+                requestCts.Dispose();
+            }
+        }
+
+        private List<uint> ScanLocalConfigAppIds(Dictionary<uint, LibraryGameEntry> localGames)
+        {
+            var ids = new HashSet<uint>();
+            try
+            {
+                string steamPath = GetSteamInstallPath();
+                if (string.IsNullOrEmpty(steamPath)) return ids.ToList();
+
+                string userdataDir = Path.Combine(steamPath, "userdata");
+                if (!Directory.Exists(userdataDir)) return ids.ToList();
+
+                var userDirs = new List<string>();
+                if (_steamId > 0)
+                {
+                    uint acc32 = (uint)(_steamId - 76561197960265728UL);
+                    string exactDir = Path.Combine(userdataDir, acc32.ToString(CultureInfo.InvariantCulture));
+                    if (Directory.Exists(exactDir)) userDirs.Add(exactDir);
+                }
+                if (userDirs.Count == 0)
+                    userDirs.AddRange(Directory.GetDirectories(userdataDir));
+
+                foreach (string udir in userDirs)
+                {
+                    uint currentAccountId = _steamId > 76561197960265728UL ? (uint)(_steamId - 76561197960265728UL) : 0;
+                    bool isCurrentUserConfig = currentAccountId > 0 && string.Equals(Path.GetFileName(udir), currentAccountId.ToString(CultureInfo.InvariantCulture), StringComparison.OrdinalIgnoreCase);
+                    string localCfg = Path.Combine(udir, "config", "localconfig.vdf");
+                    if (!File.Exists(localCfg)) continue;
+
+                    string text = File.ReadAllText(localCfg);
+                    int appsIdx = text.IndexOf("\"Apps\"", StringComparison.OrdinalIgnoreCase);
+                    if (appsIdx < 0) continue;
+
+                    int braceStart = text.IndexOf('{', appsIdx);
+                    if (braceStart < 0) continue;
+
+                    int depth = 0;
+                    int pos = braceStart;
+                    while (pos < text.Length)
+                    {
+                        char c = text[pos];
+                        if (c == '{') depth++;
+                        else if (c == '}')
+                        {
+                            depth--;
+                            if (depth == 0) break;
+                        }
+                        else if (depth == 1 && c == '"')
+                        {
+                            int endQuote = text.IndexOf('"', pos + 1);
+                            if (endQuote > pos + 1)
+                            {
+                                string key = text.Substring(pos + 1, endQuote - pos - 1);
+                                if (uint.TryParse(key, NumberStyles.Integer, CultureInfo.InvariantCulture, out uint id) && id > 0)
+                                {
+                                    ids.Add(id);
+                                    int blockStart = text.IndexOf('{', endQuote + 1);
+                                    if (blockStart > endQuote)
+                                    {
+                                        int blockEnd = FindMatchingVdfBrace(text, blockStart);
+                                        if (blockEnd > blockStart)
+                                        {
+                                            string appBlock = text.Substring(blockStart + 1, blockEnd - blockStart - 1);
+                                            var localGame = new LibraryGameEntry { AppId = id };
+                                            var playtimeMatch = Regex.Match(appBlock, "\\\"Playtime\\\"\\s+\\\"(?<value>\\d+)\\\"", RegexOptions.IgnoreCase);
+                                            if (playtimeMatch.Success && int.TryParse(playtimeMatch.Groups["value"].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int minutes))
+                                                localGame.PlaytimeMinutes = minutes;
+                                            var lastPlayedMatch = Regex.Match(appBlock, "\\\"LastPlayed\\\"\\s+\\\"(?<value>\\d+)\\\"", RegexOptions.IgnoreCase);
+                                            if (lastPlayedMatch.Success && long.TryParse(lastPlayedMatch.Groups["value"].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out long unixSeconds) && unixSeconds > 0)
+                                            {
+                                                try
+                                                {
+                                                    DateTime lastPlayed = DateTimeOffset.FromUnixTimeSeconds(unixSeconds).UtcDateTime;
+                                                    if (lastPlayed.Year >= 2000 && lastPlayed <= DateTime.UtcNow.AddDays(1))
+                                                        localGame.LastPlayed = lastPlayed;
+                                                }
+                                                catch (ArgumentOutOfRangeException) { }
+                                            }
+                                            if (isCurrentUserConfig && (localGame.PlaytimeMinutes.HasValue || localGame.LastPlayed.HasValue))
+                                                localGames[id] = localGame;
+                                        }
+                                    }
+                                }
+                                pos = endQuote;
+                            }
+                        }
+                        pos++;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                App.LogError("ScanLocalConfigAppIds", ex);
+            }
+            return ids.ToList();
+        }
+
+        private static int FindMatchingVdfBrace(string text, int openBrace)
+        {
+            int depth = 0;
+            bool quoted = false;
+            bool escaped = false;
+            for (int i = openBrace; i < text.Length; i++)
+            {
+                char c = text[i];
+                if (quoted)
+                {
+                    if (escaped) escaped = false;
+                    else if (c == '\\') escaped = true;
+                    else if (c == '\"') quoted = false;
+                    continue;
+                }
+                if (c == '\"') quoted = true;
+                else if (c == '{') depth++;
+                else if (c == '}' && --depth == 0) return i;
+            }
+            return -1;
+        }
+
+        private async Task SyncLibraryAsync()
+        {
+            if (!await _syncGate.WaitAsync(0)) return;
+            var requestCts = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+            _librarySyncCts = requestCts;
+            try
+            {
+                _statusText = "Синхронизация библиотеки...";
+                SendState();
+
+                var byAppId = new Dictionary<uint, LibraryGameEntry>();
+                foreach (var g in _library)
+                    byAppId[g.AppId] = g;
+                requestCts.Token.ThrowIfCancellationRequested();
+
+                var localConfigGames = new Dictionary<uint, LibraryGameEntry>();
+                var candidateIds = new HashSet<uint>(ScanLocalConfigAppIds(localConfigGames));
+
+                try
+                {
+                    using (var response = await _http.GetAsync("https://gib.me/sam/games.xml", HttpCompletionOption.ResponseContentRead, requestCts.Token))
+                    {
+                    response.EnsureSuccessStatusCode();
+                    string xml = await response.Content.ReadAsStringAsync();
+                    XDocument doc = XDocument.Parse(xml);
+                    foreach (var el in doc.XPathSelectElements("/games/game"))
+                    {
+                        if (uint.TryParse(el.Value?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out uint id) && id > 0)
+                            candidateIds.Add(id);
+                    }
+                    }
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex)
+                {
+                    App.LogError("SyncLibraryAsync games.xml", ex);
+                }
+
+                if (_activeAppId == 0)
+                {
+                    try
+                    {
+                        if (_steamClient?.SteamApps008 != null && candidateIds.Count > 0)
+                        {
+                            int checkedCount = 0;
+                            foreach (uint id in candidateIds.OrderBy(x => x))
+                            {
+                                requestCts.Token.ThrowIfCancellationRequested();
+                                bool sub = false;
+                                try { sub = _steamClient.SteamApps008.IsSubscribedApp(id); } catch { }
+                                if (sub)
+                                {
+                                    string name = null;
+                                    try { name = _steamClient.SteamApps001?.GetAppData(id, "name"); } catch { }
+                                    if (byAppId.TryGetValue(id, out var existing))
+                                    {
+                                        existing.IsOwned = true;
+                                        if (!string.IsNullOrWhiteSpace(name) && !name.StartsWith("App ")) existing.Name = name;
+                                    }
+                                    else
+                                    {
+                                        byAppId[id] = new LibraryGameEntry
+                                        {
+                                            AppId = id,
+                                            Name = string.IsNullOrWhiteSpace(name) ? ("AppID " + id) : name,
+                                            IsOwned = true
+                                        };
+                                    }
+                                }
+
+                                checkedCount++;
+                                if (checkedCount % 150 == 0)
+                                {
+                                    _statusText = $"Проверка игр Steam: {checkedCount}/{candidateIds.Count}...";
+                                    SendState();
+                                    await Task.Yield();
+                                }
+                            }
+                        }
+                    }
+                    catch (OperationCanceledException) { throw; }
+                    catch (Exception ex)
+                    {
+                        App.LogError("SyncLibraryAsync IsSubscribedApp", ex);
+                    }
+                }
+
+                string steamPath = GetSteamInstallPath();
+                if (!string.IsNullOrEmpty(steamPath))
+                {
+                    var appsDirs = new List<string>();
+                    string mainApps = Path.Combine(steamPath, "steamapps");
+                    if (Directory.Exists(mainApps)) appsDirs.Add(mainApps);
+
+                    string libVdf = Path.Combine(mainApps, "libraryfolders.vdf");
+                    if (File.Exists(libVdf))
+                    {
+                        try
+                        {
+                            string vdfText = File.ReadAllText(libVdf);
+                            foreach (Match m in Regex.Matches(vdfText, @"""path""\s+""([^""]+)"""))
+                            {
+                                string folder = m.Groups[1].Value.Replace("\\\\", "\\").Replace('/', '\\');
+                                string dir = Path.Combine(folder, "steamapps");
+                                if (Directory.Exists(dir) && !appsDirs.Contains(dir, StringComparer.OrdinalIgnoreCase))
+                                    appsDirs.Add(dir);
+                            }
+                        }
+                        catch { }
+                    }
+
+                    foreach (string appsDir in appsDirs)
+                    {
+                        requestCts.Token.ThrowIfCancellationRequested();
+                        foreach (string acf in Directory.GetFiles(appsDir, "appmanifest_*.acf"))
+                        {
+                            requestCts.Token.ThrowIfCancellationRequested();
+                            try
+                            {
+                                string txt = File.ReadAllText(acf, Encoding.UTF8);
+                                var idMatch = Regex.Match(txt, "\"appid\"\\s+\"(\\d+)\"");
+                                var nameMatch = Regex.Match(txt, "\"name\"\\s+\"([^\"]+)\"");
+                                if (idMatch.Success && uint.TryParse(idMatch.Groups[1].Value, out uint id) && id > 0)
+                                {
+                                    if (!byAppId.TryGetValue(id, out var entry))
+                                    {
+                                        entry = new LibraryGameEntry { AppId = id };
+                                        byAppId[id] = entry;
+                                    }
+                                    entry.IsInstalled = true;
+                                    entry.IsOwned = true;
+                                    if (nameMatch.Success && !string.IsNullOrWhiteSpace(nameMatch.Groups[1].Value))
+                                        entry.Name = nameMatch.Groups[1].Value.Trim();
+                                }
+                            }
+                            catch { }
+                        }
+                    }
+                }
+
+                foreach (var localGame in localConfigGames)
+                {
+                    requestCts.Token.ThrowIfCancellationRequested();
+                    if (!byAppId.TryGetValue(localGame.Key, out var entry)) continue;
+                    if (localGame.Value.PlaytimeMinutes.HasValue) entry.PlaytimeMinutes = localGame.Value.PlaytimeMinutes;
+                    if (localGame.Value.LastPlayed.HasValue) entry.LastPlayed = localGame.Value.LastPlayed;
+                }
+
+                var schemaAchievementCounts = await Task.Run(() => ReadLocalSchemaAchievementCounts(byAppId.Keys), requestCts.Token);
+                foreach (var entry in byAppId.Values)
+                {
+                    if (schemaAchievementCounts.TryGetValue(entry.AppId, out int achievementTotal))
+                        entry.AchievementsTotal = achievementTotal;
+                }
+
+                requestCts.Token.ThrowIfCancellationRequested();
+                if (!IsSteamClientRunning()) throw new OperationCanceledException(requestCts.Token);
+
+                _library.Clear();
+                _library.AddRange(byAppId.Values);
+                SaveLibraryCache();
+
+                _statusText = $"Библиотека обновлена ({_library.Count} игр)";
+                SendLibrary();
+                SendState();
+                SendToast("success", "Синхронизировано игр: " + _library.Count);
+            }
+            catch (OperationCanceledException)
+            {
+                if (!_isClosing && IsSteamClientRunning())
+                {
+                    _statusText = "Синхронизация отменена";
+                    SendState();
+                }
+            }
+            catch (Exception ex)
+            {
+                App.LogError("SyncLibraryAsync", ex);
+                if (!_isClosing)
+                {
+                    _statusText = "Не удалось синхронизировать библиотеку Steam";
+                    SendState();
+                }
+            }
+            finally
+            {
+                if (ReferenceEquals(_librarySyncCts, requestCts)) _librarySyncCts = null;
+                requestCts.Dispose();
+                _syncGate.Release();
+            }
+        }
+
+        private static string GetSteamInstallPath()
+        {
+            string p = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string
+                     ?? Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath", null) as string
+                     ?? Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Valve\Steam", "InstallPath", null) as string;
+            return p?.Replace('/', '\\');
+        }
+
+        private T TryReadJson<T>(string path)
+        {
+            if (!File.Exists(path)) return default(T);
+
+            try
+            {
+                return _json.Deserialize<T>(File.ReadAllText(path, Encoding.UTF8));
+            }
+            catch (Exception ex)
+            {
+                App.LogError("ReadJson " + Path.GetFileName(path), ex);
+                return default(T);
+            }
+        }
+
+        private bool TryWriteJson(string path, object value)
+        {
+            try
+            {
+                string directory = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+
+                File.WriteAllText(path, _json.Serialize(value), Utf8NoBom);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                App.LogError("WriteJson " + Path.GetFileName(path), ex);
+                return false;
+            }
+        }
+
+        private void LoadSettings()
+        {
+            var loaded = TryReadJson<AppSettingsModel>(_settingsPath);
+            if (loaded != null) _settings = loaded;
+            if (string.IsNullOrWhiteSpace(_settings.SteamProfileInput) && !string.IsNullOrWhiteSpace(_settings.SteamProfile))
+                _settings.SteamProfileInput = _settings.SteamProfile;
+            if (_settings.SteamProfileInput == null) _settings.SteamProfileInput = "";
+            if (_settings.SteamProfile == null) _settings.SteamProfile = _settings.SteamProfileInput;
+            if (_profileStats != null && _profileStats.Status == "idle")
+                _profileStats.ProfileInput = _settings.SteamProfileInput;
+        }
+
+        private void SaveSettings()
+        {
+            TryWriteJson(_settingsPath, _settings);
+        }
+
+        private void LoadLibraryCache()
+        {
+            var loaded = TryReadJson<List<LibraryGameEntry>>(_libraryCachePath);
+            if (loaded != null)
+            {
+                _library.Clear();
+                _library.AddRange(loaded.Where(x => x != null && x.AppId > 0));
+            }
+        }
+
+        private void SaveLibraryCache()
+        {
+            TryWriteJson(_libraryCachePath, _library);
+        }
+
+        private void UpdateLibraryAchievementSnapshot(uint appId)
+        {
+            var game = _library.FirstOrDefault(entry => entry.AppId == appId);
+            if (game == null || _schemaMissing) return;
+            game.AchievementsTotal = _allItems.Count;
+            game.AchievementsUnlocked = _allItems.Count(item => item.IsAlreadyUnlocked);
+            game.AchievementStatsReliable = true;
+            game.AchievementStatsUpdatedAt = DateTime.UtcNow;
+            SaveLibraryCache();
+            SendLibrary();
+        }
+
+        private async Task LoadProfileStatsAsync(string input)
+        {
+            string profileInput = (input ?? "").Trim();
+            _settings.SteamProfileInput = profileInput;
+            _settings.SteamProfile = profileInput;
+            SaveSettings();
+
+            _profileStats = new SteamProfileStats
+            {
+                ProfileInput = profileInput,
+                Status = "loading",
+                ErrorMessage = "Загружаем профиль Steam и список игр…"
+            };
+            SendProfileStats();
+            SendState();
+
+            if (profileInput.Length == 0)
+            {
+                SetProfileStatsStatus("input", "Введите SteamID64, ссылку на профиль Steam или имя профиля.");
+                return;
+            }
+
+            var requestCts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            try { _profileStatsCts?.Cancel(); } catch { }
+            _profileStatsCts = requestCts;
+            try
+            {
+                string steamId = await ResolveSteamId64Async(profileInput, requestCts.Token);
+                if (string.IsNullOrEmpty(steamId))
+                {
+                    SetProfileStatsStatus("notFound", "Не удалось разрешить профиль Steam по этому значению.");
+                    return;
+                }
+
+                bool apiLoaded = false;
+                if (!string.IsNullOrEmpty(GetSteamApiKey()))
+                {
+                    try
+                    {
+                        apiLoaded = await TryLoadProfileStatsFromApiAsync(steamId, requestCts.Token);
+                    }
+                    catch (Exception)
+                    {
+                        apiLoaded = false;
+                    }
+                }
+                if (apiLoaded)
+                {
+                    FinalizeProfileStats();
+                    return;
+                }
+
+                string profileXml = await GetCommunityXmlAsync("https://steamcommunity.com/profiles/" + steamId + "/?xml=1", requestCts.Token);
+                if (IsHtmlResponse(profileXml))
+                {
+                    SetProfileStatsStatus("private", "Steam вернул HTML вместо XML профиля. Профиль закрыт или данные XML недоступны.");
+                    return;
+                }
+
+                XDocument profileDocument = XDocument.Parse(profileXml);
+                string privacyState = GetXmlValue(profileDocument, "privacyState");
+                _profileStats.Persona = GetXmlValue(profileDocument, "steamID");
+                _profileStats.Avatar = GetXmlValue(profileDocument, "avatarFull");
+
+                if (!string.Equals(privacyState, "public", StringComparison.OrdinalIgnoreCase))
+                {
+                    SetProfileStatsStatus("private", "Профиль закрыт настройками приватности Steam или данные профиля недоступны.");
+                    return;
+                }
+
+                string gamesXml = await GetCommunityXmlAsync("https://steamcommunity.com/profiles/" + steamId + "/games/?tab=all&xml=1", requestCts.Token);
+                if (IsHtmlResponse(gamesXml))
+                {
+                    SetProfileStatsStatus("private", "Список игр скрыт настройками приватности Steam или Steam вернул HTML вместо списка.");
+                    return;
+                }
+                XDocument gamesDocument = XDocument.Parse(gamesXml);
+                List<XElement> gameNodes = gamesDocument.Descendants()
+                    .Where(node => string.Equals(node.Name.LocalName, "game", StringComparison.OrdinalIgnoreCase)).ToList();
+                if (gameNodes.Count == 0)
+                {
+                    SetProfileStatsStatus("private", "Steam не вернул список игр. Он может быть скрыт настройками приватности или пуст.");
+                    return;
+                }
+
+                _profileStats.Games = new List<SteamProfileGameStats>();
+                foreach (XElement node in gameNodes)
+                {
+                    uint appId;
+                    if (!uint.TryParse(GetXmlValue(node, "appID"), NumberStyles.Integer, CultureInfo.InvariantCulture, out appId) || appId == 0)
+                        continue;
+                    double hours;
+                    int? minutes = null;
+                    string hoursText = GetXmlValue(node, "hoursOnRecord");
+                    if (double.TryParse(hoursText, NumberStyles.Float, CultureInfo.InvariantCulture, out hours) && hours >= 0 && !double.IsNaN(hours) && !double.IsInfinity(hours))
+                        minutes = (int)Math.Round(hours * 60.0, MidpointRounding.AwayFromZero);
+                    double recentHours;
+                    int? recentMinutes = null;
+                    string recentText = GetXmlValue(node, "hoursPlayed2Weeks");
+                    if (double.TryParse(recentText, NumberStyles.Float, CultureInfo.InvariantCulture, out recentHours) && recentHours >= 0 && !double.IsNaN(recentHours) && !double.IsInfinity(recentHours))
+                        recentMinutes = (int)Math.Round(recentHours * 60.0, MidpointRounding.AwayFromZero);
+                    _profileStats.Games.Add(new SteamProfileGameStats
+                    {
+                        AppId = appId,
+                        Name = GetXmlValue(node, "name"),
+                        PlaytimeMinutes = minutes,
+                        Playtime2WeeksMinutes = recentMinutes
+                    });
+                }
+
+                if (_profileStats.Games.Count == 0)
+                {
+                    SetProfileStatsStatus("private", "Steam вернул пустой или недоступный список игр.");
+                    return;
+                }
+                FinalizeProfileStats();
+            }
+            catch (OperationCanceledException)
+            {
+                if (!_isClosing)
+                    SetProfileStatsStatus("unavailable", Volatile.Read(ref _steamProcessState) == 1
+                        ? "Загрузка статистики отменена."
+                        : "Клиент Steam закрыт; загрузка статистики остановлена.",
+                        sendState: Volatile.Read(ref _steamProcessState) != 0);
+            }
+            catch (HttpRequestException ex)
+            {
+                App.LogError("LoadProfileStatsAsync HTTP", ex);
+                bool privateResponse = ex.Message.IndexOf("403", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool notFound = ex.Message.IndexOf("404", StringComparison.OrdinalIgnoreCase) >= 0;
+                SetProfileStatsStatus(privateResponse ? "private" : "unavailable", privateResponse
+                    ? "Профиль или список игр закрыт настройками приватности Steam."
+                    : notFound ? "Профиль Steam не найден." : "Не удалось получить данные Steam. Проверьте подключение и повторите попытку.");
+            }
+            catch (System.Xml.XmlException ex)
+            {
+                App.LogError("LoadProfileStatsAsync XML", ex);
+                SetProfileStatsStatus("private", "Steam вернул пустой ответ или HTML вместо XML. Профиль или список игр скрыт либо недоступен.");
+            }
+            catch (Exception ex)
+            {
+                App.LogError("LoadProfileStatsAsync", ex);
+                SetProfileStatsStatus("error", "Не удалось загрузить данные профиля Steam.");
+            }
+            finally
+            {
+                if (ReferenceEquals(_profileStatsCts, requestCts)) _profileStatsCts = null;
+                requestCts.Dispose();
+            }
+        }
+
+        private async Task<string> ResolveSteamId64Async(string input, CancellationToken cancellationToken)
+        {
+            string value = input.Trim();
+            if (value.StartsWith("steamcommunity.com/", StringComparison.OrdinalIgnoreCase)
+                || value.StartsWith("www.steamcommunity.com/", StringComparison.OrdinalIgnoreCase))
+                value = "https://" + value;
+            string numericProfileId = NormalizeSteamId64(value);
+            if (numericProfileId != null) return numericProfileId;
+
+            string vanity = value;
+            if (Uri.TryCreate(value, UriKind.Absolute, out Uri uri))
+            {
+                if (!string.Equals(uri.Host, "steamcommunity.com", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(uri.Host, "www.steamcommunity.com", StringComparison.OrdinalIgnoreCase))
+                    throw new ArgumentException("Укажите профиль на steamcommunity.com.");
+                string[] segments = uri.AbsolutePath.Trim('/').Split('/');
+                if (segments.Length >= 2 && string.Equals(segments[0], "profiles", StringComparison.OrdinalIgnoreCase))
+                {
+                    numericProfileId = NormalizeSteamId64(segments[1]);
+                    if (numericProfileId != null) return numericProfileId;
+                }
+                if (segments.Length >= 2 && string.Equals(segments[0], "id", StringComparison.OrdinalIgnoreCase))
+                    vanity = Uri.UnescapeDataString(segments[1]);
+                else
+                    throw new ArgumentException("Ссылка должна иметь формат /profiles/SteamID64 или /id/имя.");
+            }
+            else if (value.StartsWith("/profiles/", StringComparison.OrdinalIgnoreCase))
+            {
+                string[] segments = value.Trim('/').Split('/');
+                if (segments.Length == 2 && NormalizeSteamId64(segments[1]) != null)
+                    return NormalizeSteamId64(segments[1]);
+                throw new ArgumentException("В адресе /profiles/ укажите корректный SteamID64.");
+            }
+            else if (value.StartsWith("/id/", StringComparison.OrdinalIgnoreCase))
+            {
+                vanity = value.Substring(4).Trim('/');
+            }
+
+            vanity = vanity.Trim().Trim('/');
+            if (string.IsNullOrWhiteSpace(vanity))
+                throw new ArgumentException("Введите SteamID64, ссылку на профиль или имя профиля Steam.");
+
+            string apiResolved = await ResolveSteamId64WithApiAsync(vanity, cancellationToken);
+            if (apiResolved != null) return apiResolved;
+            string vanityXml = await GetCommunityXmlAsync("https://steamcommunity.com/id/" + Uri.EscapeDataString(vanity) + "/?xml=1", cancellationToken);
+            if (IsHtmlResponse(vanityXml)) return ExtractSteamId64FromHtml(vanityXml);
+            XDocument document = XDocument.Parse(vanityXml);
+            string resolved = GetXmlValue(document, "steamID64");
+            return NormalizeSteamId64(resolved);
+        }
+
+        private static string NormalizeSteamId64(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value) || value.Length != 17
+                || !ulong.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out ulong numericId)) return null;
+            const ulong steamId64Base = 76561197960265728UL;
+            return numericId >= steamId64Base ? numericId.ToString(CultureInfo.InvariantCulture) : null;
+        }
+
+        private static async Task<string> GetCommunityXmlAsync(string url, CancellationToken cancellationToken)
+        {
+            using (var request = new HttpRequestMessage(HttpMethod.Get, url))
+            {
+                request.Headers.UserAgent.ParseAdd("SamModernScheduler/2.0 (+Steam community profile stats)");
+                using (HttpResponseMessage response = await _http.SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken))
+                {
+                    if (!response.IsSuccessStatusCode)
+                        throw new HttpRequestException("Steam returned HTTP " + ((int)response.StatusCode).ToString(CultureInfo.InvariantCulture) + ".");
+                    return await response.Content.ReadAsStringAsync();
+                }
+            }
+        }
+
+        private static bool IsHtmlResponse(string content)
+        {
+            if (string.IsNullOrWhiteSpace(content)) return false;
+            string trimmed = content.TrimStart();
+            return trimmed.StartsWith("<!DOCTYPE html", StringComparison.OrdinalIgnoreCase)
+                || trimmed.StartsWith("<html", StringComparison.OrdinalIgnoreCase)
+                || trimmed.IndexOf("<html", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static string ExtractSteamId64FromHtml(string html)
+        {
+            if (string.IsNullOrWhiteSpace(html)) return null;
+            string[] patterns =
+            {
+                "[\\\"']steamid[\\\"']\\s*[:=]\\s*[\\\"'](?<id>\\d{17})[\\\"']",
+                "[\\\"']steamID64[\\\"']\\s*[:=]\\s*[\\\"'](?<id>\\d{17})[\\\"']",
+                "g_steamID\\s*=\\s*[\\\"'](?<id>\\d{17})[\\\"']",
+                "data-steamid=[\\\"'](?<id>\\d{17})[\\\"']"
+            };
+            foreach (string pattern in patterns)
+            {
+                Match match = Regex.Match(html, pattern, RegexOptions.IgnoreCase);
+                if (match.Success) return NormalizeSteamId64(match.Groups["id"].Value);
+            }
+            return null;
+        }
+
+        private static string GetXmlValue(XDocument document, string elementName)
+        {
+            return document == null ? "" : GetXmlValue(document.Root, elementName);
+        }
+
+        private static string GetXmlValue(XElement parent, string elementName)
+        {
+            if (parent == null) return "";
+            XElement element = parent.DescendantsAndSelf().FirstOrDefault(node =>
+                string.Equals(node.Name.LocalName, elementName, StringComparison.OrdinalIgnoreCase));
+            return element == null ? "" : (element.Value ?? "").Trim();
+        }
+
+        private static string GetSteamApiKey()
+        {
+            string key = Environment.GetEnvironmentVariable("SAM_STEAM_API_KEY");
+            if (string.IsNullOrWhiteSpace(key)) key = Environment.GetEnvironmentVariable("STEAM_WEB_API_KEY");
+            return (key ?? "").Trim();
+        }
+
+        private async Task<string> ResolveSteamId64WithApiAsync(string vanity, CancellationToken cancellationToken)
+        {
+            string key = GetSteamApiKey();
+            if (string.IsNullOrEmpty(key)) return null;
+            string url = "https://api.steampowered.com/ISteamUser/ResolveVanityURL/v1/?key="
+                + Uri.EscapeDataString(key) + "&vanityurl=" + Uri.EscapeDataString(vanity);
+            try
+            {
+                Dictionary<string, object> root = await GetSteamApiObjectAsync(url, cancellationToken);
+                Dictionary<string, object> response;
+                object value;
+                if (TryGetObject(root, "response", out response)
+                    && GetInt(response, "success") == 1
+                    && response.TryGetValue("steamid", out value) && value != null)
+                    return NormalizeSteamId64(value.ToString());
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+            return null;
+        }
+
+        private async Task<bool> TryLoadProfileStatsFromApiAsync(string steamId64, CancellationToken cancellationToken)
+        {
+            string key = GetSteamApiKey();
+            if (string.IsNullOrEmpty(key)) return false;
+            string encodedKey = Uri.EscapeDataString(key);
+            string playerUrl = "https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/?key="
+                + encodedKey + "&steamids=" + Uri.EscapeDataString(steamId64);
+            Dictionary<string, object> playerRoot = await GetSteamApiObjectAsync(playerUrl, cancellationToken);
+            Dictionary<string, object> playerResponse;
+            object rawPlayers;
+            if (!TryGetObject(playerRoot, "response", out playerResponse)
+                || !playerResponse.TryGetValue("players", out rawPlayers)) return false;
+            IList players = rawPlayers as IList;
+            if (players == null || players.Count == 0) return false;
+            Dictionary<string, object> player = players[0] as Dictionary<string, object>;
+            if (player == null) return false;
+
+            _profileStats.Persona = GetString(player, "personaname");
+            _profileStats.Avatar = GetString(player, "avatarfull");
+            int visibility = GetInt(player, "communityvisibilitystate");
+            if (visibility != 3)
+            {
+                _profileStats.IsPrivate = true;
+                return false;
+            }
+
+            string gamesUrl = "https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?key=" + encodedKey
+                + "&steamid=" + Uri.EscapeDataString(steamId64)
+                + "&include_appinfo=1&include_played_free_games=1";
+            Dictionary<string, object> gamesRoot = await GetSteamApiObjectAsync(gamesUrl, cancellationToken);
+            Dictionary<string, object> gamesResponse;
+            if (!TryGetObject(gamesRoot, "response", out gamesResponse)) return false;
+            object rawGames;
+            if (!gamesResponse.TryGetValue("games", out rawGames) || !(rawGames is IList)) return false;
+            IList apiGames = (IList)rawGames;
+            _profileStats.Games = new List<SteamProfileGameStats>();
+            foreach (object rawGame in apiGames)
+            {
+                Dictionary<string, object> item = rawGame as Dictionary<string, object>;
+                if (item == null) continue;
+                uint appId = GetUInt(item, "appid");
+                if (appId == 0) continue;
+                var game = new SteamProfileGameStats
+                {
+                    AppId = appId,
+                    Name = GetString(item, "name")
+                };
+                if (string.IsNullOrWhiteSpace(game.Name)) game.Name = "AppID " + appId.ToString(CultureInfo.InvariantCulture);
+                object minutes;
+                int parsedMinutes;
+                if (item.TryGetValue("playtime_forever", out minutes) && minutes != null
+                    && int.TryParse(minutes.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out parsedMinutes) && parsedMinutes >= 0)
+                    game.PlaytimeMinutes = parsedMinutes;
+                if (item.TryGetValue("playtime_2weeks", out minutes) && minutes != null
+                    && int.TryParse(minutes.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out parsedMinutes) && parsedMinutes >= 0)
+                    game.Playtime2WeeksMinutes = parsedMinutes;
+                object lastPlayed;
+                if (item.TryGetValue("rtime_last_played", out lastPlayed) && lastPlayed != null
+                    && long.TryParse(lastPlayed.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out long lastUnix) && lastUnix > 0)
+                    game.LastPlayed = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(lastUnix).ToLocalTime();
+                _profileStats.Games.Add(game);
+            }
+            if (_profileStats.Games.Count == 0) return false;
+            _profileStats.ApiDataUsed = true;
+            return true;
+        }
+
+        private async Task<Dictionary<string, object>> GetSteamApiObjectAsync(string url, CancellationToken cancellationToken)
+        {
+            using (var request = new HttpRequestMessage(HttpMethod.Get, url))
+            {
+                request.Headers.UserAgent.ParseAdd("SamModernScheduler/2.0 (+Steam profile stats)");
+                using (HttpResponseMessage response = await _http.SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken))
+                {
+                    if (!response.IsSuccessStatusCode)
+                        throw new HttpRequestException("Steam Web API returned HTTP " + ((int)response.StatusCode).ToString(CultureInfo.InvariantCulture) + ".");
+                    string json = await response.Content.ReadAsStringAsync();
+                    object parsed = _json.DeserializeObject(json);
+                    Dictionary<string, object> result = parsed as Dictionary<string, object>;
+                    if (result == null) throw new InvalidOperationException("Steam Web API вернул JSON неизвестного формата.");
+                    return result;
+                }
+            }
+        }
+
+        private static bool TryGetObject(Dictionary<string, object> source, string key, out Dictionary<string, object> value)
+        {
+            object raw;
+            value = null;
+            if (source == null || !source.TryGetValue(key, out raw) || raw == null) return false;
+            value = raw as Dictionary<string, object>;
+            return value != null;
+        }
+
+        private void FinalizeProfileStats()
+        {
+            if (_profileStats.Games.Count == 0)
+            {
+                SetProfileStatsStatus("private", "Steam не вернул доступных данных об играх для этого профиля.");
+                return;
+            }
+
+            _profileStats.TotalGames = _profileStats.Games.Count;
+            bool allPlaytimeKnown = _profileStats.Games.All(game => game.PlaytimeMinutes.HasValue);
+            if (allPlaytimeKnown)
+                _profileStats.TotalMinutes = _profileStats.Games.Sum(game => (long)game.PlaytimeMinutes.Value);
+            if (_profileStats.ApiDataUsed)
+            {
+                _profileStats.Recent2WeeksMinutes = _profileStats.Games.Sum(game => (long)game.Playtime2WeeksMinutes.GetValueOrDefault());
+            }
+            else if (_profileStats.Games.All(game => game.Playtime2WeeksMinutes.HasValue))
+            {
+                _profileStats.Recent2WeeksMinutes = _profileStats.Games.Sum(game => (long)game.Playtime2WeeksMinutes.Value);
+            }
+
+            _profileStats.Ok = true;
+            _profileStats.IsPrivate = false;
+            _profileStats.ErrorMessage = "";
+            _profileStats.Status = "success";
+            SendProfileStats();
+            SendState();
+        }
+
+        private void SetProfileStatsStatus(string status, string message, bool sendState = true)
+        {
+            _profileStats.Status = status;
+            _profileStats.Ok = false;
+            _profileStats.IsPrivate = status == "private";
+            _profileStats.ErrorMessage = message;
+            _profileStats.Persona = "";
+            _profileStats.Avatar = "";
+            _profileStats.TotalGames = null;
+            _profileStats.TotalMinutes = null;
+            _profileStats.Recent2WeeksMinutes = null;
+            _profileStats.Games = new List<SteamProfileGameStats>();
+            SendProfileStats();
+            if (sendState) SendState();
+        }
+
+        private void SendProfileStats()
+        {
+            PostJson(new
+            {
+                type = "profileStats",
+                ok = _profileStats.Ok,
+                isPrivate = _profileStats.IsPrivate,
+                errorMessage = _profileStats.ErrorMessage,
+                profileInput = _profileStats.ProfileInput,
+                status = _profileStats.Status,
+                profile = new
+                {
+                    persona = _profileStats.Persona,
+                    avatar = _profileStats.Avatar
+                },
+                summary = new
+                {
+                    totalGames = _profileStats.TotalGames,
+                    totalMinutes = _profileStats.TotalMinutes,
+                    recent2WeeksMinutes = _profileStats.Recent2WeeksMinutes
+                },
+                games = _profileStats.Games.Select(game => new
+                {
+                    appId = game.AppId,
+                    name = game.Name,
+                    playtimeMinutes = game.PlaytimeMinutes,
+                    playtime2WeeksMinutes = game.Playtime2WeeksMinutes,
+                    lastPlayed = game.LastPlayed
+                }).ToList()
+            });
+        }
+
+        private static string GetString(Dictionary<string, object> dict, string key)
+        {
+            object v;
+            return dict.TryGetValue(key, out v) && v != null ? v.ToString() : "";
+        }
+
+        private static int GetInt(Dictionary<string, object> dict, string key)
+        {
+            object v;
+            if (!dict.TryGetValue(key, out v) || v == null) return 0;
+            return int.TryParse(v.ToString(), out int n) ? n : 0;
+        }
+
+        private static uint GetUInt(Dictionary<string, object> dict, string key)
+        {
+            object v;
+            if (!dict.TryGetValue(key, out v) || v == null) return 0;
+            return uint.TryParse(v.ToString(), out uint n) ? n : 0;
+        }
+
+        private static bool GetBool(Dictionary<string, object> dict, string key)
+        {
+            object v;
+            if (!dict.TryGetValue(key, out v) || v == null) return false;
+            return bool.TryParse(v.ToString(), out bool b) && b;
+        }
+    }
+}

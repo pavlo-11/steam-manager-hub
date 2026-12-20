@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
+  <PropertyGroup><Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration><Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform><ProjectGuid>{78F1D05A-93C2-43EA-BDBA-B820EED46894}</ProjectGuid><OutputType>Exe</OutputType><RootNamespace>Sam.SteamActivity.Tests</RootNamespace><AssemblyName>Sam.SteamActivity.Core.Tests</AssemblyName><TargetFrameworkVersion>v4.8</TargetFrameworkVersion><LangVersion>7.3</LangVersion><OutputPath>bin\$(Configuration)\</OutputPath></PropertyGroup>
+  <ItemGroup><Reference Include="System"/><Reference Include="System.Core"/><Reference Include="System.Net.Http"/></ItemGroup>
+  <ItemGroup><ProjectReference Include="..\SteamActivity.Core\SteamActivity.Core.csproj"><Project>{9B9E66F9-06D4-40A9-94AC-900E230E649A}</Project><Name>SteamActivity.Core</Name></ProjectReference></ItemGroup>
+  <ItemGroup><Compile Include="Program.cs"/><Compile Include="CoreTests.cs"/><Compile Include="ProcessTests.cs"/></ItemGroup>
+  <ItemGroup>
+    <Reference Include="System.Security"/>
+    <Reference Include="System.Web.Extensions"/>
+    <Compile Include="..\..\AsfIntegration.cs"><Link>AsfIntegration.cs</Link></Compile>
+    <Compile Include="SamIntegrationTests.cs"/>
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+</Project>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+    <ProjectGuid>{9B9E66F9-06D4-40A9-94AC-900E230E649A}</ProjectGuid>
+    <OutputType>Library</OutputType><RootNamespace>Sam.SteamActivity</RootNamespace><AssemblyName>Sam.SteamActivity.Core</AssemblyName>
+    <TargetFrameworkVersion>v4.8</TargetFrameworkVersion><LangVersion>7.3</LangVersion><OutputPath>bin\$(Configuration)\</OutputPath>
+  </PropertyGroup>
+  <ItemGroup><Reference Include="System"/><Reference Include="System.Core"/><Reference Include="System.Net.Http"/><Reference Include="System.Web.Extensions"/></ItemGroup>
+  <ItemGroup><Compile Include="Contracts.cs"/><Compile Include="AccountBindingRegistry.cs"/><Compile Include="AsfIpcReadClient.cs"/><Compile Include="Properties\AssemblyInfo.cs"/></ItemGroup>
+  <ItemGroup>
+    <Compile Include="Control.cs"/>
+    <Compile Include="Journal.cs"/>
+    <Compile Include="Coordinator.cs"/>
+    <Compile Include="SteamActivitySwitchSignal.cs"/>
+    <Compile Include="..\AsfIpcProbe\SteamSessionMutexLockProvider.cs"><Link>SteamSessionMutexLockProvider.cs</Link></Compile>
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+</Project>
