@@ -241,8 +241,9 @@ svg { flex-shrink: 0; }
 .library-controls .select-input { max-width: 100%; }
 .library-toolbar .library-search { min-width: 0; width: 100%; }
 .library-search input { width: 100%; }
-.library-size { display: inline-flex; align-items: center; gap: 6px; color: var(--text-sec); font-size: .8rem; }
-.library-size input { width: 68px; accent-color: var(--accent); }
+.library-icon-group { flex-wrap: nowrap; }
+.library-icon-group .chip { display: grid; place-items: center; width: 32px; height: 30px; padding: 0; }
+.library-icon-group .chip svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linejoin: round; stroke-linecap: round; }
 #btn-select-all-games { justify-self: start; }
 .library-bulk { padding: 10px 14px; }
 .library-reset { color: #f87171; }

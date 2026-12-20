@@ -184,6 +184,9 @@
       libTiles: 'Плитки',
       libList: 'Список',
       libSize: 'Размер',
+      libSizeSmall: 'Мелкие карточки',
+      libSizeMedium: 'Средние карточки',
+      libSizeLarge: 'Крупные карточки',
       libSelect: 'Выбрать игры',
       libExitSelection: 'Выйти из выбора',
       libSelectAllOwned: 'Выбрать все доступные игры',
@@ -544,6 +547,9 @@
       libTiles: 'Tiles',
       libList: 'List',
       libSize: 'Size',
+      libSizeSmall: 'Small cards',
+      libSizeMedium: 'Medium cards',
+      libSizeLarge: 'Large cards',
       libSelect: 'Select games',
       libExitSelection: 'End selection',
       libSelectAllOwned: 'Select all available games',
@@ -1309,9 +1315,9 @@
     if (['all', 'installed', 'favorites'].includes(saved.filter)) state.libFilter = saved.filter;
     if (['installed', 'name', 'time', 'recent'].includes(saved.sort)) state.libSort = saved.sort;
     if (['poster', 'tile', 'list'].includes(saved.view)) state.libView = saved.view;
-    if (Number.isInteger(saved.size) && saved.size >= 1 && saved.size <= 5) state.libSize = saved.size;
+    if (Number.isInteger(saved.size) && saved.size >= 1 && saved.size <= 5)
+      state.libSize = saved.size <= 2 ? 1 : saved.size === 3 ? 3 : 5;
     $('lib-sort').value = state.libSort;
-    $('lib-size').value = state.libSize;
   }
 
   function saveLibraryPreferences() {
@@ -1462,10 +1468,12 @@
     $('btn-select-all-games').disabled = !state.library.some(game => game.isOwned);
     $('lib-select-mode').setAttribute('aria-pressed', String(state.libSelecting));
     $('lib-select-mode').textContent = state.libSelecting ? dict.libExitSelection : dict.libSelect;
-    document.querySelectorAll('[data-lib-filter],[data-lib-view]').forEach(button => {
-      const active = button.dataset.libFilter ? button.dataset.libFilter === state.libFilter : button.dataset.libView === state.libView;
+    document.querySelectorAll('[data-lib-filter],[data-lib-view],[data-lib-size]').forEach(button => {
+      const { libFilter, libView, libSize } = button.dataset;
+      const active = libFilter === state.libFilter || libView === state.libView || Number(libSize) === state.libSize;
       button.classList.toggle('active', active);
       button.setAttribute('aria-pressed', String(active));
+      if (libView || libSize) button.title = dict[button.dataset.i18nLabel];
     });
     $('lib-empty').hidden = list.length > 0;
     $('lib-empty').querySelector('p').textContent = state.libFilter === 'favorites'
@@ -1842,6 +1850,12 @@
       saveLibraryPreferences();
       renderLibrary(); return;
     }
+    const libSize = e.target.closest('[data-lib-size]');
+    if (libSize) {
+      state.libSize = Number(libSize.dataset.libSize);
+      saveLibraryPreferences();
+      renderLibrary(); return;
+    }
 
     const achChip = e.target.closest('[data-ach-filter]');
     if (achChip) {
@@ -1903,8 +1917,6 @@
     saveLibraryPreferences();
     renderLibrary();
   };
-  $('lib-size').oninput = e => { state.libSize = Number(e.target.value); renderLibrary(); };
-  $('lib-size').onchange = saveLibraryPreferences;
   $('lib-select-mode').onclick = () => {
     state.libSelecting = !state.libSelecting;
     if (!state.libSelecting && state.library.some(game => game.isBulkSelected)) send('clearLibrarySelection');
