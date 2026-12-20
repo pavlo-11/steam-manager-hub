@@ -4903,8 +4903,8 @@ private void LogBulkActivity(string category, string message)
                     error = AsfPageText("Проверьте локальный адрес IPC и имя бота. Для имени используйте буквы, цифры, дефис или подчёркивание.",
                         "Check the local IPC address and bot name. Use letters, digits, hyphens or underscores for the name.");
                 else
-                    error = AsfPageText("Действие ASF не выполнено (" + ex.GetType().Name + ").",
-                        "ASF action failed (" + ex.GetType().Name + ").");
+                    error = AsfPageText("Действие ASF не выполнено (" + ex.GetType().Name + "). Закройте другие процессы SAM или фарма и повторите.",
+                        "ASF action failed (" + ex.GetType().Name + "). Close other SAM or farming processes and try again.");
                 PostJson(new { type = "asfPage", requestId, revision, data = new { error } });
             }
             finally
