@@ -7,7 +7,7 @@
 
   A Windows app that brings everyday Steam account tools into one clear interface.
 
-  [**Download for Windows (.zip — includes SMH.exe)**](https://github.com/pavlo-11/steam-manager-hub/releases/download/v1.0.0-beta.9/SMH-v1.0.0-beta.9-win-x86.zip) · [See screenshots](#screenshots) · [Read the security notes](#security-and-privacy)
+  [**Download for Windows (.zip — includes SMH.exe)**](https://github.com/NemoiBread/steam-manager-hub/releases/download/v1.0.0-beta.9/SMH-v1.0.0-beta.9-win-x86.zip) · [See screenshots](#screenshots) · [Read the security notes](#security-and-privacy)
 </div>
 
 > [!IMPORTANT]
@@ -60,7 +60,7 @@ These are captures of the English SMH interface. The personal profile sidebar an
 
 The executable is inside the release ZIP, because SMH needs its WebView files, libraries, and ASF folder beside it. GitHub's **Source code** links are source archives, not ready-to-run builds.
 
-1. Download **[SMH-v1.0.0-beta.9-win-x86.zip](https://github.com/pavlo-11/steam-manager-hub/releases/download/v1.0.0-beta.9/SMH-v1.0.0-beta.9-win-x86.zip)** from [Releases](https://github.com/pavlo-11/steam-manager-hub/releases).
+1. Download **[SMH-v1.0.0-beta.9-win-x86.zip](https://github.com/NemoiBread/steam-manager-hub/releases/download/v1.0.0-beta.9/SMH-v1.0.0-beta.9-win-x86.zip)** from [Releases](https://github.com/NemoiBread/steam-manager-hub/releases).
 2. Extract the **whole** archive to a writable folder.
 3. Open the extracted folder and run **`SMH.exe`**. Keep `WebUI/`, `ASF/`, and the DLLs beside it.
 4. Install the [.NET Framework 4.8 Runtime](https://dotnet.microsoft.com/download/dotnet-framework/net48) and [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) if Windows asks for them.

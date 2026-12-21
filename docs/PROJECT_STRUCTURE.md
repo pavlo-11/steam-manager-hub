@@ -22,7 +22,7 @@ SMH is a .NET Framework 4.8 WPF desktop app with a WebView2 interface. The solut
 
 ## Start here
 
-- **Running the app:** download a ZIP from [GitHub Releases](https://github.com/pavlo-11/steam-manager-hub/releases), extract the whole archive, and run `SMH.exe`.
+- **Running the app:** download a ZIP from [GitHub Releases](https://github.com/NemoiBread/steam-manager-hub/releases), extract the whole archive, and run `SMH.exe`.
 - **Building the app:** open `SMH.csproj` or run the MSBuild command in the root [README](../README.md).
 - **Changing UI text or layout:** edit `WebUI/app.js`, `WebUI/index.html`, and `WebUI/style.css`.
 - **Changing ASF integration:** start with `AsfIntegration.cs`; ASF is a separate process and its own licenses are in `licenses/ASF/`.
