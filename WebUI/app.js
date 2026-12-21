@@ -2389,6 +2389,82 @@
     renderGameTimeResults();
   }
 
+  const gameTimeGamesById = new Map();
+  const gameTimeSortedGames = new Map();
+  let gameTimeCategoryAnchor = 0;
+  let gameTimeLastSync = 0;
+
+  function acceptGameTimeAccount(account) {
+    if (account !== gameTimeView.account) {
+      gameTimeView = { ...gameTimeView, account, games: [], sessions: [], selectedGames: new Set(),
+        perGame: {}, recent: [], categoryElapsedMs: 0, categoryRunning: false };
+      gameTimeGamesById.clear();
+      gameTimeSortedGames.clear();
+      gameTimeRetrySettings.clear();
+      gameTimeBatches.clear();
+      gameTimeStopsPending.clear();
+      gameTimeLastBatch = [];
+      $('gametime-batch-progress').hidden = true;
+    }
+    return true;
+  }
+
+  function gameTimeElapsed(session) {
+    return ((session.elapsedMs || 0) + (session.status === 'Running'
+      ? Math.max(0, performance.now() - session.observedAt) : 0)) / 1000;
+  }
+
+  function applyGameTimeSessions(data, update) {
+    if (!acceptGameTimeAccount(data.account)) return;
+    const previousIds = new Set(gameTimeView.sessions.map(session => Number(session.appId)));
+    const observedAt = performance.now();
+    const stamp = session => ({ ...session, observedAt });
+    if (update) {
+      const index = gameTimeView.sessions.findIndex(item => item.appId === data.appId);
+      if (data.session && index >= 0) gameTimeView.sessions[index] = stamp(data.session);
+      else if (data.session) gameTimeView.sessions.push(stamp(data.session));
+      else if (index >= 0) gameTimeView.sessions.splice(index, 1);
+    } else gameTimeView.sessions = (data.sessions || []).map(stamp);
+    const ids = new Set(gameTimeView.sessions.map(session => Number(session.appId)));
+    $('gametime-active-count').textContent = String(gameTimeView.sessions.filter(item => item.status === 'Running').length);
+    for (const id of gameTimeStopsPending) if (!ids.has(id)) gameTimeStopsPending.delete(id);
+    renderGameTimeClock();
+    if (!$('gametime-add-modal').hidden && (ids.size !== previousIds.size || [...ids].some(id => !previousIds.has(id))))
+      renderGameTimePicker();
+  }
+
+  function applyGameTimeLibrary(data) {
+    if (!acceptGameTimeAccount(data.account)) return;
+    gameTimeView.games = data.games || [];
+    gameTimeGamesById.clear();
+    gameTimeSortedGames.clear();
+    for (const game of gameTimeView.games) gameTimeGamesById.set(Number(game.appId), game);
+    if (!$('gametime-add-modal').hidden) renderGameTimePicker();
+    renderGameTimeClock();
+  }
+
+  function applyGameTimeSummary(data) {
+    if (!acceptGameTimeAccount(data.account)) return;
+    gameTimeView = { ...gameTimeView, ...data.summary, categoryElapsedMs: data.categoryElapsedMs,
+      recent: data.recent || [] };
+    gameTimeCategoryAnchor = performance.now();
+    $('gametime-account-status').textContent = gameTimeView.steamConnected ? currentDict().gameTimeSteamOnline : currentDict().gameTimeSteamOffline;
+    $('gametime-account-status').dataset.connected = String(Boolean(gameTimeView.steamConnected));
+    renderGameTimeStartButton();
+    renderGameTimeClock();
+    renderGameTimeResults();
+  }
+
+  function applyGameTimeBatchProgress(data) {
+    if (data.account !== gameTimeView.account || !gameTimeBatches.has(data.requestId)) return;
+    const progress = $('gametime-batch-progress');
+    progress.hidden = false;
+    const language = document.documentElement.lang;
+    const format = new Intl.NumberFormat(language);
+    progress.textContent = (language === 'en' ? 'Launch results · ' : 'Результаты запуска · ') +
+      format.format(data.resolved) + ' / ' + format.format(data.total);
+  }
+
   function gameTimeClock(totalSeconds) {
     const seconds = Math.max(0, Math.floor(totalSeconds || 0));
     const hours = Math.floor(seconds / 3600);
@@ -2401,14 +2477,22 @@
   function renderGameTimePicker() {
     const dict = currentDict();
     const query = $('gametime-search').value.trim().toLowerCase();
-    const games = gameTimeView.games.filter(game => !query || (game.name || '').toLowerCase().includes(query) || String(game.appId).includes(query));
-    games.sort((a, b) => gameTimeView.sort === 'playtime'
-      ? (Number(b.playtimeMinutes ?? b.lastLibraryMinutes ?? -1) - Number(a.playtimeMinutes ?? a.lastLibraryMinutes ?? -1)) || String(a.name || '').localeCompare(String(b.name || ''), document.documentElement.lang)
-      : String(a.name || '').localeCompare(String(b.name || ''), document.documentElement.lang));
+    const language = document.documentElement.lang;
+    const key = gameTimeView.sort + ':' + language;
+    let sorted = gameTimeSortedGames.get(key);
+    if (!sorted) {
+      const collator = new Intl.Collator(language);
+      sorted = gameTimeView.games.map(game => ({ game, search: (game.name || '').toLocaleLowerCase(language), id: String(game.appId) }));
+      sorted.sort((a, b) => (gameTimeView.sort === 'playtime'
+        ? Number(b.game.playtimeMinutes ?? b.game.lastLibraryMinutes ?? -1) - Number(a.game.playtimeMinutes ?? a.game.lastLibraryMinutes ?? -1)
+        : 0) || collator.compare(a.search, b.search));
+      gameTimeSortedGames.set(key, sorted);
+    }
+    const games = query ? sorted.filter(item => item.search.includes(query) || item.id.includes(query)) : sorted;
     const active = new Set((gameTimeView.sessions || []).map(session => Number(session.appId)));
     $('gametime-no-games').hidden = games.length !== 0;
     $('gametime-picker-hint').hidden = Boolean(query) || games.length <= 150;
-    $('gametime-picker').innerHTML = games.slice(0, 150).map(game => {
+    $('gametime-picker').innerHTML = games.slice(0, 150).map(({ game }) => {
       const id = Number(game.appId);
       const isActive = active.has(id);
       const selected = gameTimeView.selectedGames.has(id);
@@ -2458,7 +2542,7 @@
   }
   const gameTimeStopsPending = new Set();
   function renderGameTimeClock() {
-    const sessions = (gameTimeView.sessions || []).slice().sort((a, b) => Date.parse(a.startedUtc || '') - Date.parse(b.startedUtc || '') || Number(a.appId) - Number(b.appId));
+    const sessions = gameTimeView.sessions;
     const host = $('gametime-sessions');
     const badge = $('gametime-active-badge');
     $('gametime-empty').hidden = sessions.length !== 0;
@@ -2469,7 +2553,8 @@
     $('gametime-stop-all').disabled = gameTimeView.stoppingAll ||
       !sessions.some(session => session.status !== 'Stopping' && !gameTimeStopsPending.has(Number(session.appId)));
     $('gametime-add').disabled = !gameTimeView.steamConnected;
-    const categoryElapsed = gameTimeView.categoryStartedUtc ? Math.max(0, (Date.now() - Date.parse(gameTimeView.categoryStartedUtc)) / 1000) : 0;
+    const categoryElapsed = ((gameTimeView.categoryElapsedMs || 0) + (gameTimeView.categoryRunning
+      ? Math.max(0, performance.now() - gameTimeCategoryAnchor) : 0)) / 1000;
     $('gametime-overall-elapsed').textContent = gameTimeClock(categoryElapsed);
     const keep = new Set(sessions.map(session => String(session.appId)));
     for (const card of Array.from(host.children)) if (!keep.has(card.dataset.appId)) card.remove();
@@ -2492,9 +2577,8 @@
         labels[2].textContent = currentDict().gameTimeRemaining;
         host.appendChild(card);
       }
-      const started = Date.parse(session.startedUtc || '');
-      const elapsed = Number.isFinite(started) ? Math.max(0, (Date.now() - started) / 1000) : 0;
-      const game = gameTimeView.games.find(item => Number(item.appId) === id);
+      const elapsed = gameTimeElapsed(session);
+      const game = gameTimeGamesById.get(id);
       const confirmed = game?.playtimeMinutes ?? session.confirmedMinutesAtStart;
       const goal = Number(session.targetHours) > 0 ? Number(session.targetHours) : null;
       const duration = Number(session.durationSeconds) > 0 ? Number(session.durationSeconds) : null;
@@ -2524,27 +2608,6 @@
         ? currentDict().gameTimeTargetNote
         : confirmed == null ? currentDict().gameTimeNoPlaytime : currentDict().gameTimeSteamLag;
     }
-  }
-  function renderGameTimeState(data) {
-    if (data.account && state.shell.steamId && data.account !== state.shell.steamId) return;
-    const accountChanged = Boolean(gameTimeView.account && data.account && gameTimeView.account !== data.account);
-    if (accountChanged) {
-      gameTimeRetrySettings.clear();
-      gameTimeBatches.clear();
-      gameTimeStopsPending.clear();
-      gameTimeView.perGame = {};
-      gameTimeLastBatch = [];
-    }
-    gameTimeView = { ...gameTimeView, ...data, games: data.games || [],
-      sessions: data.sessions || (data.active ? [data.active] : []),
-      selectedGames: accountChanged ? new Set() : gameTimeView.selectedGames };
-    $('gametime-account-status').textContent = data.steamConnected ? currentDict().gameTimeSteamOnline : currentDict().gameTimeSteamOffline;
-    $('gametime-account-status').dataset.connected = String(Boolean(data.steamConnected));
-    renderGameTimePicker();
-    renderGameTimeClock();
-    renderGameTimeResults();
-    const activeIds = new Set(gameTimeView.sessions.map(session => Number(session.appId)));
-    for (const id of gameTimeStopsPending) if (!activeIds.has(id)) gameTimeStopsPending.delete(id);
   }
   $('gametime-search').addEventListener('input', renderGameTimePicker);
   $('gametime-picker').addEventListener('change', e => {
@@ -2633,7 +2696,8 @@
       commands.push(requiresTarget ? { appId, mode: 'target', targetHours }
         : durationSeconds === 0 ? { appId, mode: 'unlimited' } : { appId, mode: 'duration', durationSeconds });
     }
-    const requestId = globalThis.crypto?.randomUUID?.() || ('batch-' + Date.now().toString(36) + '-' + (++gameTimeRequestSequence));
+    const sequence = ++gameTimeRequestSequence;
+    const requestId = globalThis.crypto?.randomUUID?.() || ('batch-' + Date.now().toString(36) + '-' + sequence);
     const account = gameTimeView.account;
     gameTimeBatches.set(requestId, { account, games: commands });
     for (const game of commands) gameTimeRetrySettings.delete(game.appId);
@@ -2642,7 +2706,8 @@
     gameTimeView.selectedGames.clear();
     gameTimeView.perGame = {};
     renderGameTimeStartButton();
-    send('gameTimeStartBatch', { requestId, account, games: commands });
+    applyGameTimeBatchProgress({ requestId, account, resolved: 0, total: commands.length });
+    send('gameTimeStartBatch', { requestId, sequence, account, games: commands });
   });
   $('gametime-sessions').addEventListener('click', e => {
     const stop = e.target.closest('[data-game-time-stop]');
@@ -2721,7 +2786,10 @@
       ? switchReasons[kind === 'toSam' ? 'toSam' : switchPhase] || (english ? 'Waiting for ASF to confirm the farming state.' : 'Ожидается подтверждение состояния фарма от ASF.')
       : label[english ? 3 : 2];
     if (kind === 'gameTime' && current.GameName && Number.isFinite(current.Since))
-      detail.textContent = current.GameName + ' · ' + gameTimeClock((Date.now() - current.Since) / 1000);
+      detail.textContent = current.GameName + ' · ' + gameTimeClock(
+        gameTimeView.categoryRunning && gameTimeView.account === current.Account
+          ? ((gameTimeView.categoryElapsedMs || 0) + Math.max(0, performance.now() - gameTimeCategoryAnchor)) / 1000
+          : (Date.now() - current.Since) / 1000);
     if (kind === 'gameTimeError') detail.textContent = current.Detail || '';
     detail.hidden = !detail.textContent;
     const cancel = $('steam-activity-cancel');
@@ -2745,9 +2813,19 @@
   }
   $('steam-activity-cancel').onclick = cancelSteamWait;
   $('farm-cancel').onclick = cancelSteamWait;
+  let elapsedTick = 0;
+  let lastElapsedWall = Date.now();
   function updateElapsedStatus() {
     renderSteamActivity();
-    renderGameTimeClock();
+    const nowWall = Date.now();
+    const clockJump = nowWall - lastElapsedWall > 2500 || nowWall < lastElapsedWall;
+    if (!document.hidden && gameTimeView.sessions.length &&
+        (clockJump || performance.now() - gameTimeLastSync >= 30000)) {
+      gameTimeLastSync = performance.now();
+      send('gameTimeSync');
+    }
+    lastElapsedWall = nowWall;
+    if (!document.hidden && state.page === 'gametime' && !clockJump) renderGameTimeClock();
     renderAsfLiveStatus();
     if (farmDashboardSnapshot && Date.now() - farmDashboardSnapshot.received > 12000) {
       farmDashboardSnapshot = null;
@@ -2756,8 +2834,10 @@
     } else renderFarmClock();
     renderFarmToolbar();
     const now = Date.now();
-    window.setTimeout(updateElapsedStatus, Math.max(25, 1000 - (now % 1000)));
+    elapsedTick = window.setTimeout(updateElapsedStatus, Math.max(25, 1000 - (now % 1000)));
   }
+  window.addEventListener('pagehide', () => clearTimeout(elapsedTick));
+  window.addEventListener('pageshow', event => { if (event.persisted) updateElapsedStatus(); });
   updateElapsedStatus();
 
   function farmStartPending() {
@@ -3284,7 +3364,11 @@
       const dict = currentDict();
       switch (d.type) {
         case 'steamActivity': renderSteamActivity(d.activity, d.canCancel); break;
-        case 'gameTime': renderGameTimeState(d); break;
+        case 'gameTimeLibrary': applyGameTimeLibrary(d); break;
+        case 'gameTimeSessions': applyGameTimeSessions(d, false); break;
+        case 'gameTimeSessionUpdate': applyGameTimeSessions(d, true); break;
+        case 'gameTimeSummary': applyGameTimeSummary(d); break;
+        case 'gameTimeBatchProgress': applyGameTimeBatchProgress(d); break;
         case 'gameTimeBatchResult': renderGameTimeBatchResult(d.result); break;
         case 'asfSnapshot': {
           if (asfBusy || d.revision < asfRevision || d.key !== (state.shell.steamId || '')) break;

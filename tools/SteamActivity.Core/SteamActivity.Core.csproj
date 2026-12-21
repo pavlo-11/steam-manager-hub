@@ -16,6 +16,8 @@
     <Compile Include="Coordinator.cs"/>
     <Compile Include="GameTimePreparation.cs"/>
     <Compile Include="GameTimeBatch.cs"/>
+    <Compile Include="GameTimeClock.cs"/>
+    <Compile Include="GameTimePlaytimeIndex.cs"/>
     <Compile Include="SteamActivitySwitchSignal.cs"/>
     <Compile Include="..\AsfIpcProbe\SteamSessionMutexLockProvider.cs"><Link>SteamSessionMutexLockProvider.cs</Link></Compile>
   </ItemGroup>

@@ -344,6 +344,15 @@ namespace SamModernScheduler1111
         private readonly List<LibraryGameEntry> _library = new List<LibraryGameEntry>();
         private readonly List<AchievementItem> _allItems = new List<AchievementItem>();
         private SteamProfileStats _profileStats = new SteamProfileStats();
+        private readonly Dictionary<uint, int?> _playtimeIndex = new Dictionary<uint, int?>();
+        private bool _gameTimeLibraryDirty = true;
+        private string _gameTimeSnapshotAccount;
+        private bool _gameTimeLibraryAvailable;
+        private readonly Dictionary<uint, (GameTimeStatus Status, DateTime Started)> _gameTimeSentSessions =
+            new Dictionary<uint, (GameTimeStatus Status, DateTime Started)>();
+        private object _gameTimeSentSummary;
+        private int _gameTimeRecentRevision;
+        private GameTimeClock _gameTimeCategoryClock;
         private readonly List<ChainItemModel> _chain = new List<ChainItemModel>();
         private readonly List<SchedulerScheduleModel> _schedules = new List<SchedulerScheduleModel>();
         private readonly List<SchedulerHistoryModel> _history = new List<SchedulerHistoryModel>();
@@ -383,17 +392,12 @@ namespace SamModernScheduler1111
         private uint _activeAppId;
         private string _activeGameName = "";
         private string _workerPlanPath = "";
-        private bool _gameTimeWorkerMode;
-        private string _gameTimeReadyId = "";
-        private int _gameTimeWorkerDurationSeconds;
-        private int _gameTimeParentPid;
-        private long _gameTimeParentStartedTicks;
-        private uint _gameTimeWorkerAppId;
         private GameTimeSessionModel _gameTimeSession;
         private readonly Dictionary<uint, GameTimeSessionModel> _gameTimeSessions = new Dictionary<uint, GameTimeSessionModel>();
         private readonly GameTimeWorkerQueue _gameTimeWorkerQueue = new GameTimeWorkerQueue();
-        private readonly Dictionary<(string Account, string Id), GameTimeBatchResult> _gameTimeBatchResults =
-            new Dictionary<(string Account, string Id), GameTimeBatchResult>();
+        private long _gameTimeBatchSequence;
+        private int _gameTimeWebDocument;
+        private GameTimeBatchResult _gameTimeLatestResult;
         private readonly List<(ulong Account, GameTimeGameResult Result)> _gameTimeRecent =
             new List<(ulong Account, GameTimeGameResult Result)>();
         private readonly Dictionary<ulong, int> _gameTimeCompleted = new Dictionary<ulong, int>();
@@ -405,6 +409,7 @@ namespace SamModernScheduler1111
         private bool _gameTimeReleaseFailed;
         private Sam.SteamActivity.GameTimePreparation _gameTimePreparation;
         private TaskCompletionSource<bool> _gameTimeReleased;
+        private TaskCompletionSource<bool> _gameTimeDrained;
         private string _gameTimeError;
         private CancellationTokenSource _gameTimeSessionCts;
 
@@ -414,6 +419,7 @@ namespace SamModernScheduler1111
             public string Name { get; set; }
             public ulong Account { get; set; }
             public DateTime StartedUtc { get; set; }
+            public GameTimeClock Clock { get; set; }
             public GameTimeStatus Status { get; set; }
             public GameTimeEndReason EndReason { get; set; }
             public string Detail { get; set; }
@@ -472,7 +478,7 @@ namespace SamModernScheduler1111
                 }
                 catch (Exception ex) { App.LogError("Read worker plan", ex); }
             }
-            if (_bulkWorkerMode || _gameTimeWorkerMode)
+            if (_bulkWorkerMode)
             {
                 WindowState = WindowState.Minimized;
                 ShowInTaskbar = false;
@@ -505,7 +511,7 @@ namespace SamModernScheduler1111
                 catch (WaitHandleCannotBeOpenedException) { }
                 catch (Exception ex) { App.LogError("Open parent close signal", ex); }
             }
-            else if (_activeAppId == 0 && string.IsNullOrWhiteSpace(_workerPlanPath) && !_gameTimeWorkerMode)
+            else if (_activeAppId == 0 && string.IsNullOrWhiteSpace(_workerPlanPath))
             {
                 _isHubWindow = true;
                 _parentCloseEventName = "Local\\SamModernScheduler1111-HubClose-" + Process.GetCurrentProcess().Id;
@@ -560,19 +566,6 @@ private void LogBulkActivity(string category, string message)
                 {
                     _bulkWorkerResultPath = args[++i];
                 }
-                else if (string.Equals(args[i], "--game-time-worker", StringComparison.OrdinalIgnoreCase) && i + 5 < args.Length)
-                {
-                    _gameTimeWorkerMode = true;
-                    uint.TryParse(args[++i], NumberStyles.None, CultureInfo.InvariantCulture, out _gameTimeWorkerAppId);
-                    ulong.TryParse(args[++i], NumberStyles.None, CultureInfo.InvariantCulture, out _startupSteamAccountId);
-                    int.TryParse(args[++i], NumberStyles.None, CultureInfo.InvariantCulture, out _gameTimeWorkerDurationSeconds);
-                    int.TryParse(args[++i], NumberStyles.None, CultureInfo.InvariantCulture, out _gameTimeParentPid);
-                    long.TryParse(args[++i], NumberStyles.None, CultureInfo.InvariantCulture, out _gameTimeParentStartedTicks);
-                }
-                else if (string.Equals(args[i], "--game-time-ready", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
-                {
-                    _gameTimeReadyId = args[++i];
-                }
                 else if (uint.TryParse(args[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out uint appId) && appId > 0)
                 {
                     _activeAppId = appId;
@@ -583,14 +576,6 @@ private void LogBulkActivity(string category, string message)
 
         private async void OnWindowLoaded(object sender, RoutedEventArgs e)
         {
-            if (_gameTimeWorkerMode)
-            {
-                if (!GameTimeEnabled) { Application.Current.Shutdown(1); return; }
-                await RunGameTimeWorkerModeAsync();
-                _allowClose = true;
-                Application.Current.Shutdown(Environment.ExitCode);
-                return;
-            }
             RestoreWindowBounds();
             StartSteamMonitor();
             try
@@ -605,134 +590,6 @@ private void LogBulkActivity(string category, string message)
                     english ? "WebView2 error" : "Ошибка WebView2",
                     MessageBoxButton.OK, MessageBoxImage.Error);
             }
-        }
-
-        private async Task RunGameTimeWorkerModeAsync()
-        {
-            uint appId = _gameTimeWorkerAppId;
-            ulong account = _startupSteamAccountId;
-            string priorApp = Environment.GetEnvironmentVariable("SteamAppId", EnvironmentVariableTarget.Process);
-            string priorGame = Environment.GetEnvironmentVariable("SteamGameId", EnvironmentVariableTarget.Process);
-            Client client = null;
-            EventWaitHandle processExit = null;
-            EventWaitHandle timeMarker = null;
-            string reason = "initialization-failed";
-            bool ready = false;
-            try
-            {
-                if (appId == 0 || account == 0 || _gameTimeWorkerDurationSeconds < 0 || _gameTimeParentPid <= 0 ||
-                    _gameTimeParentStartedTicks <= 0 ||
-                    string.IsNullOrWhiteSpace(_gameTimeReadyId) || !Guid.TryParseExact(_gameTimeReadyId, "N", out _))
-                    throw new InvalidOperationException("Некорректные параметры процесса игрового времени.");
-                WriteGameTimeWorkerLog(appId, "worker-start account-bound=true");
-                if (!IsSteamClientRunning())
-                {
-                    reason = "steam-session-lost";
-                    throw new InvalidOperationException("Клиент Steam не запущен.");
-                }
-                Environment.SetEnvironmentVariable("SteamAppId", appId.ToString(CultureInfo.InvariantCulture), EnvironmentVariableTarget.Process);
-                Environment.SetEnvironmentVariable("SteamGameId", appId.ToString(CultureInfo.InvariantCulture), EnvironmentVariableTarget.Process);
-                client = new Client();
-                WriteGameTimeWorkerLog(appId, "sam-api-initialize-start");
-                client.Initialize(appId);
-                WriteGameTimeWorkerLog(appId, "sam-api-initialize-complete");
-                ulong workerAccount = client.SteamUser?.GetSteamId() ?? 0;
-                if (workerAccount != account)
-                {
-                    reason = workerAccount == 0 ? "steam-session-lost" : "account-changed";
-                    throw new InvalidOperationException("Не удалось подтвердить текущий аккаунт Steam.");
-                }
-                if (client.SteamUtils == null || client.SteamUtils.GetAppId() != appId)
-                    throw new InvalidOperationException("Steam не подтвердил запрошенный AppID.");
-                if (client.SteamApps008 == null || !client.SteamApps008.IsSubscribedApp(appId))
-                    throw new InvalidOperationException("Текущий аккаунт Steam не подтвердил владение игрой.");
-
-                using (var self = Process.GetCurrentProcess())
-                {
-                    processExit = Sam.SteamActivity.SteamActivitySwitchSignal.TrackGameProcess(
-                        account.ToString(CultureInfo.InvariantCulture), self.Id, self.StartTime.ToUniversalTime().Ticks);
-                    timeMarker = Sam.SteamActivity.SteamActivitySwitchSignal.TrackGameTimeProcess(
-                        account.ToString(CultureInfo.InvariantCulture), self.Id, self.StartTime.ToUniversalTime().Ticks);
-                }
-                using (var readyEvent = EventWaitHandle.OpenExisting("Local\\SamGameTimeReady_" + _gameTimeReadyId))
-                    readyEvent.Set();
-                ready = true;
-                reason = "user-stop";
-                WriteGameTimeWorkerLog(appId, "context-ready ownership-confirmed=true");
-
-                DateTime deadline = _gameTimeWorkerDurationSeconds > 0
-                    ? DateTime.UtcNow.AddSeconds(_gameTimeWorkerDurationSeconds) : DateTime.MaxValue;
-                DateTime nextSteamCheck = DateTime.UtcNow.AddSeconds(5);
-                while (DateTime.UtcNow < deadline)
-                {
-                    if (processExit.WaitOne(0)) { reason = "coordinator-stop"; break; }
-                    if (DateTime.UtcNow >= nextSteamCheck)
-                    {
-                        nextSteamCheck = DateTime.UtcNow.AddSeconds(5);
-                        if (!IsParentProcessAlive(_gameTimeParentPid, _gameTimeParentStartedTicks))
-                        { reason = "parent-process-ended"; break; }
-                        if (!IsSteamClientRunning() || client.SteamUser == null)
-                        { reason = "steam-session-lost"; break; }
-                        workerAccount = client.SteamUser.GetSteamId();
-                        if (workerAccount != account)
-                        { reason = workerAccount == 0 ? "steam-session-lost" : "account-changed"; break; }
-                    }
-                    await Task.Delay(250);
-                }
-                if (reason == "user-stop") reason = "duration-reached";
-                WriteGameTimeWorkerLog(appId, "context-stop reason=" + reason);
-                switch (reason)
-                {
-                    case "duration-reached": Environment.ExitCode = 10; break;
-                    case "coordinator-stop": Environment.ExitCode = 11; break;
-                    case "steam-session-lost": Environment.ExitCode = 12; break;
-                    case "account-changed": Environment.ExitCode = 13; break;
-                    default: Environment.ExitCode = 14; break;
-                }
-            }
-            catch (Exception ex)
-            {
-                WriteGameTimeWorkerLog(appId, "worker-error type=" + ex.GetType().Name + " hresult=0x" + ex.HResult.ToString("X8", CultureInfo.InvariantCulture));
-                Environment.ExitCode = reason == "account-changed" ? 13 : reason == "steam-session-lost" ? 12 : ready ? 7 : 5;
-            }
-            finally
-            {
-                try { processExit?.Dispose(); } catch { }
-                try { timeMarker?.Dispose(); } catch { }
-                if (client != null)
-                {
-                    try { client.Dispose(); WriteGameTimeWorkerLog(appId, "sam-api-release-confirmed=true reason=" + reason); }
-                    catch (Exception ex) { Environment.ExitCode = 8; WriteGameTimeWorkerLog(appId, "sam-api-release-failed type=" + ex.GetType().Name); }
-                }
-                Environment.SetEnvironmentVariable("SteamAppId", priorApp, EnvironmentVariableTarget.Process);
-                Environment.SetEnvironmentVariable("SteamGameId", priorGame, EnvironmentVariableTarget.Process);
-            }
-        }
-
-        private static void WriteGameTimeWorkerLog(uint appId, string message)
-        {
-            try
-            {
-                string path = Path.Combine(App.AppLocalDir, "diagnostics", "game-time.log");
-                Directory.CreateDirectory(Path.GetDirectoryName(path));
-                using (var process = Process.GetCurrentProcess())
-                    File.AppendAllText(path, DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture) +
-                        " pid=" + process.Id.ToString(CultureInfo.InvariantCulture) + " appid=" +
-                        appId.ToString(CultureInfo.InvariantCulture) + " " + message + Environment.NewLine, Utf8NoBom);
-            }
-            catch (Exception ex) { System.Diagnostics.Debug.WriteLine("Game time log: " + ex.GetType().Name); }
-        }
-
-        private static bool IsParentProcessAlive(int pid, long startedUtcTicks)
-        {
-            try
-            {
-                using (var parent = Process.GetProcessById(pid))
-                    return !parent.HasExited && parent.StartTime.ToUniversalTime().Ticks == startedUtcTicks;
-            }
-            catch (ArgumentException) { return false; }
-            catch (InvalidOperationException) { return false; }
-            catch (System.ComponentModel.Win32Exception) { return false; }
         }
 
         private void OnWindowClosing(object sender, System.ComponentModel.CancelEventArgs e)
@@ -837,6 +694,8 @@ private void LogBulkActivity(string category, string message)
 
             var webView = _webView;
             _webView = null;
+            if (webView?.CoreWebView2 != null)
+                webView.CoreWebView2.WebMessageReceived -= OnWebMessageReceived;
             try { webView?.Dispose(); } catch { }
             try { _parentCloseSignal?.Dispose(); } catch { }
             _parentCloseSignal = null;
@@ -1053,11 +912,24 @@ private void LogBulkActivity(string category, string message)
             Directory.CreateDirectory(userDataFolder);
 
             var env = await CoreWebView2Environment.CreateAsync(null, userDataFolder);
+            if (_isClosing) return;
             await _webView.EnsureCoreWebView2Async(env);
+            if (_isClosing) return;
 
             var core = _webView.CoreWebView2;
             core.Settings.AreDevToolsEnabled = false;
-            core.NavigationStarting += (sender, args) => args.Cancel = args.Uri != WebUiAddress;
+            core.NavigationStarting += (sender, args) =>
+            {
+                args.Cancel = args.Uri != WebUiAddress;
+                if (args.Cancel) return;
+                _webReady = false;
+                _gameTimeWebDocument++;
+                _gameTimeBatchSequence = 0;
+                _gameTimeLatestResult = null;
+                _gameTimeSnapshotAccount = null;
+                _gameTimeSentSessions.Clear();
+                _gameTimeSentSummary = null;
+            };
             core.NewWindowRequested += (sender, args) => args.Handled = true;
             core.Settings.AreDefaultContextMenusEnabled = true;
             core.WebMessageReceived += OnWebMessageReceived;
@@ -1222,6 +1094,7 @@ private void LogBulkActivity(string category, string message)
                 account = HasCurrentAccountData ? _dataAccount.ToString(CultureInfo.InvariantCulture) : "",
                 items = items
             });
+            if (_gameTimeLibraryDirty) SendGameTimeState();
         }
 
         private void SendBulkState()
@@ -1762,7 +1635,8 @@ private void LogBulkActivity(string category, string message)
                             await SendAsfSnapshotAsync();
                         break;
                     case "gameTimeLoad":
-                        if (_isHubWindow) SendGameTimeState();
+                    case "gameTimeSync":
+                        if (_isHubWindow) SendGameTimeState(sync: true);
                         break;
                     case "gameTimeStartBatch":
                         if (_isHubWindow) await StartGameTimeBatchAsync(ReadGameTimeBatch(msg));
@@ -3709,6 +3583,8 @@ private void LogBulkActivity(string category, string message)
                 try { _profileStatsCts?.Cancel(); } catch { }
                 _persona = "Steam";
                 _personaAvatar = "";
+                _playtimeIndex.Clear();
+                _gameTimeLibraryDirty = true;
                 _profileStats = new SteamProfileStats();
                 if (_isHubWindow && AccountWorkInProgress)
                 {
@@ -3733,6 +3609,8 @@ private void LogBulkActivity(string category, string message)
             if (_dataAccount == account) return;
             _libraryPartial = false;
             _dataAccount = account;
+            _gameTimeLibraryDirty = true;
+            _playtimeIndex.Clear();
             _library.Clear();
             _chain.Clear();
             _schedules.Clear();
@@ -4165,13 +4043,16 @@ private void LogBulkActivity(string category, string message)
             using (var self = Process.GetCurrentProcess())
             {
                 string executable = self.MainModule.FileName;
-                foreach (var candidate in Process.GetProcessesByName(self.ProcessName))
+                foreach (var candidate in Process.GetProcessesByName("SAM.GameTime.Worker").Concat(Process.GetProcessesByName(self.ProcessName)))
                 using (candidate)
                 {
                     if (candidate.Id == self.Id) continue;
                     try
                     {
-                        if (candidate.HasExited || !string.Equals(candidate.MainModule?.FileName, executable, StringComparison.OrdinalIgnoreCase)) continue;
+                        if (candidate.HasExited) continue;
+                        string path = candidate.MainModule?.FileName;
+                        if (!string.Equals(path, GameTimeWorkerPath, StringComparison.OrdinalIgnoreCase) &&
+                            !string.Equals(path, executable, StringComparison.OrdinalIgnoreCase)) continue;
                         long started = candidate.StartTime.ToUniversalTime().Ticks;
                         if (Sam.SteamActivity.SteamActivitySwitchSignal.HasGameTimeProcess(account, candidate.Id, started))
                             result.Add((candidate.Id, started));
@@ -4261,69 +4142,89 @@ private void LogBulkActivity(string category, string message)
 
         private int? GetConfirmedSteamPlaytimeMinutes(uint appId)
         {
-            if (!_profileStats.Ok || _dataAccount != _steamId || _steamId == 0) return null;
-            if (!string.Equals(_profileStats.SteamId, _steamId.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)) return null;
-            return _profileStats.Games.FirstOrDefault(game => game.AppId == appId)?.PlaytimeMinutes;
+            if (_dataAccount != _steamId || _steamId == 0) return null;
+            return _playtimeIndex.TryGetValue(appId, out var minutes) ? minutes : null;
         }
 
-        private void SendGameTimeState()
+        private object GameTimeSessionSnapshot(GameTimeSessionModel item) => new
         {
-            if (!GameTimeEnabled) return;
-            if (!_isHubWindow || !_webReady) return;
+            appId = item.AppId,
+            name = item.Name,
+            elapsedMs = item.Clock?.Elapsed.TotalMilliseconds ?? 0,
+            durationSeconds = item.DurationSeconds,
+            targetHours = item.TargetHours,
+            confirmedMinutesAtStart = item.ConfirmedMinutesAtStart,
+            status = item.Status.ToString()
+        };
+
+        private void SendGameTimeState(bool sync = false)
+        {
+            if (!GameTimeEnabled || !_isHubWindow || !_webReady || _isClosing) return;
             string account = _steamId.ToString(CultureInfo.InvariantCulture);
-            var games = (HasCurrentAccountData ? _library : new List<LibraryGameEntry>())
-                .Where(game => game.IsOwned)
-                .OrderBy(game => game.Name, StringComparer.CurrentCultureIgnoreCase)
-                .Select(game => new
-                {
-                    appId = game.AppId,
-                    name = string.IsNullOrWhiteSpace(game.Name) ? "AppID " + game.AppId.ToString(CultureInfo.InvariantCulture) : game.Name,
-                    playtimeMinutes = GetConfirmedSteamPlaytimeMinutes(game.AppId),
-                    lastLibraryMinutes = game.PlaytimeMinutes
-                }).ToList();
-            var sessions = _gameTimeSessions.Values
-                .Where(item => item.Account == _steamId)
-                .OrderBy(item => item.StartedUtc == default(DateTime) ? DateTime.MaxValue : item.StartedUtc)
-                .ThenBy(item => item.AppId)
-                .Select(item => new
-                {
-                    appId = item.AppId,
-                    name = item.Name,
-                    account = item.Account.ToString(CultureInfo.InvariantCulture),
-                    startedUtc = item.StartedUtc == default(DateTime) ? null : item.StartedUtc.ToString("O", CultureInfo.InvariantCulture),
-                    durationSeconds = item.DurationSeconds,
-                    targetHours = item.TargetHours,
-                    confirmedMinutesAtStart = item.ConfirmedMinutesAtStart,
-                    status = item.Status.ToString()
-                }).ToList();
-            var session = _gameTimeSessions.Values.FirstOrDefault(item => item.Account == _steamId && item.Status == GameTimeStatus.Running);
-            PostJson(new
+            bool accountChanged = _gameTimeSnapshotAccount != account;
+            bool available = HasCurrentAccountData;
+            if (accountChanged || _gameTimeLibraryDirty || available != _gameTimeLibraryAvailable)
             {
-                type = "gameTime",
+                var games = (available ? _library : Enumerable.Empty<LibraryGameEntry>())
+                    .Where(game => game.IsOwned)
+                    .Select(game => new
+                    {
+                        appId = game.AppId,
+                        name = string.IsNullOrWhiteSpace(game.Name) ? "AppID " + game.AppId : game.Name,
+                        playtimeMinutes = GetConfirmedSteamPlaytimeMinutes(game.AppId),
+                        lastLibraryMinutes = game.PlaytimeMinutes
+                    }).ToList();
+                PostJson(new { type = "gameTimeLibrary", account, games });
+                _gameTimeLibraryDirty = false;
+                _gameTimeLibraryAvailable = available;
+                _gameTimeSnapshotAccount = account;
+            }
+
+            var sessions = _gameTimeSessions.Values.Where(item => item.Account == _steamId).ToArray();
+            var sessionIds = new HashSet<uint>(sessions.Select(item => item.AppId));
+            var removed = _gameTimeSentSessions.Keys.Where(id => !sessionIds.Contains(id)).ToArray();
+            var changed = sessions.Where(item => !_gameTimeSentSessions.TryGetValue(item.AppId, out var previous) ||
+                previous.Status != item.Status || previous.Started != item.StartedUtc).ToArray();
+            if (accountChanged || sync || removed.Length + changed.Length > 1)
+            {
+                PostJson(new { type = "gameTimeSessions", account, sessions = sessions.Select(GameTimeSessionSnapshot).ToArray() });
+                _gameTimeSentSessions.Clear();
+                foreach (var item in sessions) _gameTimeSentSessions[item.AppId] = (item.Status, item.StartedUtc);
+            }
+            else if (changed.Length == 1)
+            {
+                var item = changed[0];
+                _gameTimeSentSessions[item.AppId] = (item.Status, item.StartedUtc);
+                PostJson(new { type = "gameTimeSessionUpdate", account, appId = item.AppId, session = GameTimeSessionSnapshot(item) });
+            }
+            else if (removed.Length == 1)
+            {
+                _gameTimeSentSessions.Remove(removed[0]);
+                PostJson(new { type = "gameTimeSessionUpdate", account, appId = removed[0], session = (object)null });
+            }
+
+            var session = sessions.FirstOrDefault(item => item.Status == GameTimeStatus.Running);
+            var summary = new
+            {
                 account,
                 steamConnected = _steamConnected && _steamId != 0,
-                games,
-                sessions,
-                activeCount = sessions.Count(item => item.status == nameof(GameTimeStatus.Running)),
                 completedCount = _gameTimeCompleted.TryGetValue(_steamId, out int completed) ? completed : 0,
-                recent = _gameTimeRecent.Where(item => item.Account == _steamId).Select(item => item.Result).ToArray(),
                 stoppingAll = _gameTimeSessionCts?.IsCancellationRequested == true,
-                categoryStartedUtc = _gameTimeCategoryStartedUtc == default(DateTime) ? null :
-                    _gameTimeCategoryStartedUtc.ToString("O", CultureInfo.InvariantCulture),
-                active = session == null ? null : new
-                {
-                    appId = session.AppId,
-                    name = session.Name,
-                    account = session.Account.ToString(CultureInfo.InvariantCulture),
-                    startedUtc = session.StartedUtc.ToString("O", CultureInfo.InvariantCulture),
-                    durationSeconds = session.DurationSeconds,
-                    targetHours = session.TargetHours,
-                    confirmedMinutesAtStart = session.ConfirmedMinutesAtStart
-                },
+                categoryRunning = sessions.Length > 0 && _gameTimeCategoryClock != null,
                 busy = _gameTimeStarting || _gameTimeSessionCts?.IsCancellationRequested == true ||
                     (_gameTimeSessions.Count == 0 && (_gameTimeSessionCts != null ||
-                        (_asfOperation != null && !_asfOperation.IsCompleted)))
-            });
+                        (_asfOperation != null && !_asfOperation.IsCompleted))),
+                recentRevision = _gameTimeRecentRevision
+            };
+            if (sync || !summary.Equals(_gameTimeSentSummary))
+            {
+                PostJson(new { type = "gameTimeSummary", account, summary, categoryElapsedMs =
+                    sessions.Length > 0 ? _gameTimeCategoryClock?.Elapsed.TotalMilliseconds ?? 0 : 0,
+                    recent = _gameTimeRecent.Where(item => item.Account == _steamId).Select(item => item.Result).ToArray() });
+                _gameTimeSentSummary = summary;
+            }
+            if (sync) return;
+
             if ((_gameTimeSessions.Count != 0 || _gameTimeStarting) && _activityView?.Kind != "toAsf" &&
                 (_activityView?.Kind != "toSam" || session != null))
             {
@@ -4355,6 +4256,8 @@ private void LogBulkActivity(string category, string message)
         private static GameTimeBatchRequest ReadGameTimeBatch(Dictionary<string, object> message)
         {
             var batch = new GameTimeBatchRequest { RequestId = GetString(message, "requestId"), Account = GetString(message, "account") };
+            if (long.TryParse(GetString(message, "sequence"), NumberStyles.None, CultureInfo.InvariantCulture, out long sequence))
+                batch.Sequence = sequence;
             if (message.TryGetValue("games", out var items) && items is IEnumerable entries)
             {
                 foreach (var entry in entries)
@@ -4378,13 +4281,16 @@ private void LogBulkActivity(string category, string message)
         private async Task StartGameTimeBatchAsync(GameTimeBatchRequest batch)
         {
             if (string.IsNullOrWhiteSpace(batch.RequestId) || batch.RequestId.Length > 128) return;
-            var key = (batch.Account, batch.RequestId);
-            if (_gameTimeBatchResults.TryGetValue(key, out var previous))
+            if (batch.Sequence <= _gameTimeBatchSequence)
             {
-                if (previous != null) PostJson(new { type = "gameTimeBatchResult", result = previous });
+                if (batch.Sequence == _gameTimeBatchSequence && _gameTimeLatestResult?.RequestId == batch.RequestId &&
+                    _gameTimeLatestResult.Account == batch.Account)
+                    PostJson(new { type = "gameTimeBatchResult", result = _gameTimeLatestResult });
                 return;
             }
-            _gameTimeBatchResults.Add(key, null);
+            _gameTimeBatchSequence = batch.Sequence;
+            _gameTimeLatestResult = null;
+            int document = _gameTimeWebDocument;
 
             var launchResults = new List<Task<GameTimeGameResult>>();
             var accepted = new List<GameTimeSessionModel>();
@@ -4440,6 +4346,7 @@ private void LogBulkActivity(string category, string message)
                     _gameTimeReleaseFailed = false;
                     _gameTimePreparation = new GameTimePreparation(TimeSpan.FromSeconds(45));
                     _gameTimeReleased = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                    _gameTimeDrained = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
                     _gameTimeSessionCts = CancellationTokenSource.CreateLinkedTokenSource(_asfLifetime.Token, _gameTimePreparation.TimeoutToken);
                     accepted[0].Status = GameTimeStatus.Preparing;
                 }
@@ -4455,9 +4362,24 @@ private void LogBulkActivity(string category, string message)
                     _gameTimeOperation = RunGameTimeCategoryAsync(batch.Account, _gameTimePreparation, _gameTimeSessionCts);
             }
 
-            var result = new GameTimeBatchResult { RequestId = batch.RequestId, Account = batch.Account,
-                Games = await Task.WhenAll(launchResults) };
-            _gameTimeBatchResults[key] = result;
+            int resolved = 0;
+            int lastReported = 0;
+            var games = await Task.WhenAll(launchResults.Select(async task =>
+            {
+                var game = await task;
+                resolved++;
+                if (document == _gameTimeWebDocument && batch.Account == AsfAccountKey &&
+                    (resolved - lastReported >= 5 || resolved == launchResults.Count))
+                {
+                    lastReported = resolved;
+                    PostJson(new { type = "gameTimeBatchProgress", account = batch.Account,
+                        requestId = batch.RequestId, resolved, total = launchResults.Count });
+                }
+                return game;
+            }));
+            var result = new GameTimeBatchResult { RequestId = batch.RequestId, Account = batch.Account, Games = games };
+            if (document != _gameTimeWebDocument) return;
+            if (batch.Sequence == _gameTimeBatchSequence) _gameTimeLatestResult = result;
             PostJson(new { type = "gameTimeBatchResult", result });
         }
 
@@ -4474,7 +4396,7 @@ private void LogBulkActivity(string category, string message)
                     if (session.Status == GameTimeStatus.Preparing) session.Status = GameTimeStatus.Pending;
                 preparation.Complete(true);
                 CompleteGameTimeSessionState();
-                await WaitForGameTimeSessionsToEndAsync(CancellationToken.None);
+                await _gameTimeDrained.Task;
             }
 
             try
@@ -4560,12 +4482,13 @@ private void LogBulkActivity(string category, string message)
             {
                 preparation.Complete(false);
                 // The category owns the coordinator reservation and waits only for game tasks.
-                await WaitForGameTimeSessionsToEndAsync(CancellationToken.None);
+                await _gameTimeDrained.Task;
                 _gameTimePreparation = null;
                 _gameTimeSessionCts = null;
                 lifetime.Dispose();
                 preparation.Dispose();
                 _gameTimeOperation = null;
+                _gameTimeDrained = null;
                 _gameTimeReleased?.TrySetResult(!_gameTimeReleaseFailed);
                 CompleteGameTimeSessionState();
             }
@@ -4627,14 +4550,18 @@ private void LogBulkActivity(string category, string message)
             {
                 var result = GameTimeResult(session);
                 session.LaunchResult.TrySetResult(result);
+                _gameTimeRecentRevision++;
                 _gameTimeRecent.Insert(0, (session.Account, result));
                 if (_gameTimeRecent.Count > 30) _gameTimeRecent.RemoveAt(30);
                 if (session.Status == GameTimeStatus.Completed)
                     _gameTimeCompleted[session.Account] = (_gameTimeCompleted.TryGetValue(session.Account, out int count) ? count : 0) + 1;
                 RemoveGameTimeSession(session);
                 session.Lifetime.Dispose();
-                if (_gameTimeSessions.Count == 0 && !preparation.IsReady && _gameTimePreparation == preparation)
-                    _gameTimeSessionCts.Cancel();
+                if (_gameTimeSessions.Count == 0)
+                {
+                    if (!preparation.IsReady) _gameTimeSessionCts.Cancel();
+                    _gameTimeDrained.TrySetResult(true);
+                }
                 CompleteGameTimeSessionState();
             }
         }
@@ -4652,26 +4579,27 @@ private void LogBulkActivity(string category, string message)
                 _gameTimeSessions.Remove(session.AppId);
         }
 
+        private static string GameTimeWorkerPath => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "SAM.GameTime.Worker.exe");
+
         private async Task RunGameTimeWorkerProcessAsync(GameTimeSessionModel session, CancellationToken token, Action readyForNext)
         {
             token.ThrowIfCancellationRequested();
             uint appId = session.AppId;
             ulong account = session.Account;
-            string executable;
-            using (var current = Process.GetCurrentProcess()) executable = current.MainModule?.FileName;
+            string executable = GameTimeWorkerPath;
             if (string.IsNullOrWhiteSpace(executable) || !File.Exists(executable))
-                throw new InvalidOperationException("Не удалось найти исполняемый файл SAM.");
+                throw new InvalidOperationException("Не найден SAM.GameTime.Worker.exe рядом с SAM.exe.");
             string readyId = Guid.NewGuid().ToString("N");
             string eventName = "Local\\SamGameTimeReady_" + readyId;
             using (var ready = new EventWaitHandle(false, EventResetMode.ManualReset, eventName))
             {
                 string args;
                 using (var parent = Process.GetCurrentProcess())
-                    args = "--game-time-worker " + appId.ToString(CultureInfo.InvariantCulture) + " " +
+                    args = appId.ToString(CultureInfo.InvariantCulture) + " " +
                         account.ToString(CultureInfo.InvariantCulture) + " " + (session.DurationSeconds ?? 0).ToString(CultureInfo.InvariantCulture) +
                         " " + parent.Id.ToString(CultureInfo.InvariantCulture) + " " +
                         parent.StartTime.ToUniversalTime().Ticks.ToString(CultureInfo.InvariantCulture) +
-                        " --game-time-ready " + readyId;
+                        " " + readyId;
                 token.ThrowIfCancellationRequested();
                 var child = Process.Start(new ProcessStartInfo { FileName = executable, Arguments = args, UseShellExecute = false,
                     CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden });
@@ -4710,16 +4638,17 @@ private void LogBulkActivity(string category, string message)
                         return;
                     }
                     session.StartedUtc = DateTime.UtcNow;
-                    if (_gameTimeCategoryStartedUtc == default(DateTime)) _gameTimeCategoryStartedUtc = session.StartedUtc;
+                    session.Clock = new GameTimeClock();
+                    if (_gameTimeCategoryClock == null)
+                    {
+                        _gameTimeCategoryStartedUtc = session.StartedUtc;
+                        _gameTimeCategoryClock = new GameTimeClock();
+                    }
                     session.Status = GameTimeStatus.Running;
                     session.LaunchResult.TrySetResult(GameTimeResult(session));
                     readyForNext();
                     CompleteGameTimeSessionState();
-                    while (!child.HasExited)
-                    {
-                        token.ThrowIfCancellationRequested();
-                        await Task.Delay(250, token).ConfigureAwait(true);
-                    }
+                    await ObserveGameTimeWorkerExitAsync(child, token);
                     token.ThrowIfCancellationRequested();
                     FinishGameTimeWorker(session, child.ExitCode, true);
                 }
@@ -4751,6 +4680,25 @@ private void LogBulkActivity(string category, string message)
                         throw new InvalidOperationException("Не удалось подтвердить завершение процесса игрового времени.");
                     }
                 }
+            }
+        }
+
+        private static async Task ObserveGameTimeWorkerExitAsync(Process child, CancellationToken token)
+        {
+            var finished = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            EventHandler onExit = (_, __) => finished.TrySetResult(true);
+            child.Exited += onExit;
+            try
+            {
+                child.EnableRaisingEvents = true;
+                if (child.HasExited) finished.TrySetResult(true);
+                using (token.Register(() => finished.TrySetCanceled()))
+                    await finished.Task;
+            }
+            finally
+            {
+                child.Exited -= onExit;
+                child.EnableRaisingEvents = false;
             }
         }
 
@@ -4807,21 +4755,15 @@ private void LogBulkActivity(string category, string message)
             SendGameTimeState();
         }
 
-        private async Task WaitForGameTimeSessionsToEndAsync(CancellationToken token)
-        {
-            while (_gameTimeSessions.Count != 0)
-            {
-                token.ThrowIfCancellationRequested();
-                await Task.Delay(200, token).ConfigureAwait(true);
-            }
-        }
-
         private void CompleteGameTimeSessionState()
         {
             _gameTimeSession = _gameTimeSessions.Values.FirstOrDefault(item => item.Status == GameTimeStatus.Running);
             _gameTimeStarting = _gameTimeSessions.Values.Any(item => item.Status == GameTimeStatus.Preparing || item.Status == GameTimeStatus.Starting || item.Status == GameTimeStatus.Pending);
             if (_gameTimeSessions.Count == 0)
+            {
+                _gameTimeCategoryClock = null;
                 _gameTimeCategoryStartedUtc = default(DateTime);
+            }
 
             SendGameTimeState();
         }
@@ -6121,6 +6063,7 @@ private void LogBulkActivity(string category, string message)
                 if (!IsSteamClientRunning() || _dataAccount != account || _steamId != account || _steamClient != steamClient || steamClient.SteamUser.GetSteamId() != account)
                     throw new OperationCanceledException(requestCts.Token);
 
+                _gameTimeLibraryDirty = true;
                 _library.Clear();
                 _library.AddRange(byAppId.Values);
                 _libraryPartial = !catalogLoaded;
@@ -6236,6 +6179,7 @@ private void LogBulkActivity(string category, string message)
             var loaded = TryReadJson<List<LibraryGameEntry>>(_libraryCachePath);
             if (loaded != null)
             {
+                _gameTimeLibraryDirty = true;
                 _library.Clear();
                 _library.AddRange(loaded.Where(x => x != null && x.AppId > 0));
             }
@@ -6320,6 +6264,8 @@ private void LogBulkActivity(string category, string message)
             _profileInput = profileInput;
             TryWriteJson(Path.Combine(AccountDataRoot, "profile_input.json"), profileInput);
 
+            try { _profileStatsCts?.Cancel(); } catch { }
+            _profileStatsCts = null;
             _profileStats = new SteamProfileStats
             {
                 ProfileInput = profileInput,
@@ -6336,11 +6282,11 @@ private void LogBulkActivity(string category, string message)
             }
 
             var requestCts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            try { _profileStatsCts?.Cancel(); } catch { }
             _profileStatsCts = requestCts;
             try
             {
                 string steamId = await ResolveSteamId64Async(profileInput, requestCts.Token);
+                requestCts.Token.ThrowIfCancellationRequested();
                 if (string.IsNullOrEmpty(steamId))
                 {
                     SetProfileStatsStatus("notFound", "Не удалось разрешить профиль Steam по этому значению.");
@@ -6360,6 +6306,7 @@ private void LogBulkActivity(string category, string message)
                         apiLoaded = false;
                     }
                 }
+                requestCts.Token.ThrowIfCancellationRequested();
                 if (apiLoaded)
                 {
                     FinalizeProfileStats();
@@ -6367,6 +6314,7 @@ private void LogBulkActivity(string category, string message)
                 }
 
                 string profileXml = await GetCommunityXmlAsync("https://steamcommunity.com/profiles/" + steamId + "/?xml=1", requestCts.Token);
+                requestCts.Token.ThrowIfCancellationRequested();
                 if (IsHtmlResponse(profileXml))
                 {
                     SetProfileStatsStatus("private", "Steam вернул HTML вместо XML профиля. Профиль закрыт или данные XML недоступны.");
@@ -6385,6 +6333,7 @@ private void LogBulkActivity(string category, string message)
                 }
 
                 string gamesXml = await GetCommunityXmlAsync("https://steamcommunity.com/profiles/" + steamId + "/games/?tab=all&xml=1", requestCts.Token);
+                requestCts.Token.ThrowIfCancellationRequested();
                 if (IsHtmlResponse(gamesXml))
                 {
                     SetProfileStatsStatus("private", "Список игр скрыт настройками приватности Steam или Steam вернул HTML вместо списка.");
@@ -6616,6 +6565,7 @@ private void LogBulkActivity(string category, string message)
             string playerUrl = "https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/?key="
                 + encodedKey + "&steamids=" + Uri.EscapeDataString(steamId64);
             Dictionary<string, object> playerRoot = await GetSteamApiObjectAsync(playerUrl, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
             Dictionary<string, object> playerResponse;
             object rawPlayers;
             if (!TryGetObject(playerRoot, "response", out playerResponse)
@@ -6638,6 +6588,7 @@ private void LogBulkActivity(string category, string message)
                 + "&steamid=" + Uri.EscapeDataString(steamId64)
                 + "&include_appinfo=1&include_played_free_games=1";
             Dictionary<string, object> gamesRoot = await GetSteamApiObjectAsync(gamesUrl, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
             Dictionary<string, object> gamesResponse;
             if (!TryGetObject(gamesRoot, "response", out gamesResponse)) return false;
             object rawGames;
@@ -6727,6 +6678,12 @@ private void LogBulkActivity(string category, string message)
             _profileStats.IsPrivate = false;
             _profileStats.ErrorMessage = "";
             _profileStats.Status = "success";
+            if (_dataAccount == _steamId && _steamId != 0 &&
+                _profileStats.SteamId == _steamId.ToString(CultureInfo.InvariantCulture))
+            {
+                GameTimePlaytimeIndex.Rebuild(_playtimeIndex, _profileStats.Games.Select(game => (game.AppId, game.PlaytimeMinutes)));
+                _gameTimeLibraryDirty = true;
+            }
             SendProfileStats();
             SendState();
             SendGameTimeState();

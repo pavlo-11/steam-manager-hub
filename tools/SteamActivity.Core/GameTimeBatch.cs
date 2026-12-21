@@ -20,6 +20,7 @@ namespace Sam.SteamActivity
     public sealed class GameTimeBatchRequest
     {
         public string RequestId { get; set; }
+        public long Sequence { get; set; }
         public string Account { get; set; }
         public List<GameTimeGameRequest> Games { get; } = new List<GameTimeGameRequest>();
 

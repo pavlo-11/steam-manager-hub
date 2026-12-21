@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -9,6 +11,26 @@ namespace Sam.SteamActivity.Tests
     {
         private static void GameTimePreparationTests()
         {
+            Run("game-time index preserves zero, ignores duplicate gaps and replaces old account data", () =>
+            {
+                var index = new Dictionary<uint, int?> { [9000] = 123 };
+                var library = Enumerable.Range(1, 5000).Select(id => ((uint)id, (int?)(id - 1))).ToArray();
+                var timer = Stopwatch.StartNew();
+                GameTimePlaytimeIndex.Rebuild(index, new[] { (1u, (int?)null), (0u, (int?)50) }
+                    .Concat(library).Concat(new[] { (1u, (int?)12), (5001u, (int?)null) }));
+                for (uint id = 1; id <= 5000; id++)
+                    Assert(index.TryGetValue(id, out var value) && value == id - 1, "incorrect indexed duration");
+                Assert(index[1] == 0 && index[5001] == null && !index.ContainsKey(9000) && !index.ContainsKey(0),
+                    "the index confused zero, missing data or previous account data");
+                Console.WriteLine("5000 index entries and lookups: " + timer.Elapsed.TotalMilliseconds.ToString("F2") + " ms");
+            });
+            Run("game-time clock advances monotonically", () =>
+            {
+                var clock = new GameTimeClock();
+                var start = clock.Elapsed;
+                Assert(SpinWait.SpinUntil(() => clock.Elapsed > start, 1000), "worker clock did not advance");
+                Assert(clock.Elapsed >= start, "worker clock moved backwards");
+            });
             Run("game-time batch deduplicates AppIDs and validates explicit modes", () =>
             {
                 var batch = new GameTimeBatchRequest();

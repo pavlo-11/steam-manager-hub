@@ -33,12 +33,23 @@
     <Reference Include="Microsoft.Web.WebView2.WinForms"><HintPath>vendor\Microsoft.Web.WebView2.WinForms.dll</HintPath></Reference>
     <Reference Include="Microsoft.Web.WebView2.Wpf"><HintPath>vendor\Microsoft.Web.WebView2.Wpf.dll</HintPath></Reference>
     <ProjectReference Include="tools\SteamActivity.Core\SteamActivity.Core.csproj" />
+    <ProjectReference Include="tools\SAM.GameTime.Worker\SAM.GameTime.Worker.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="WebUI\**\*" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="ASF\**\*" Exclude="ASF\config\**\*;ASF\logs\**\*;ASF\cache\**\*;ASF\log.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="vendor\WebView2Loader.dll" Link="WebView2Loader.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <Target Name="CopyGameTimeWorker" AfterTargets="Build">
+    <MSBuild Projects="tools\SAM.GameTime.Worker\SAM.GameTime.Worker.csproj" Targets="GetTargetPath"
+             Properties="Configuration=$(Configuration);Platform=$(Platform)">
+      <Output TaskParameter="TargetOutputs" ItemName="_GameTimeWorkerExecutable" />
+    </MSBuild>
+    <Copy SourceFiles="@(_GameTimeWorkerExecutable)" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <FileWrites Include="$(TargetDir)SAM.GameTime.Worker.exe" />
+    </ItemGroup>
+  </Target>
 </Project>
 
 
