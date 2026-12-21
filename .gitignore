@@ -1,5 +1,7 @@
 bin/
 obj/
+.vs/
+Releases/**/*.zip
 *.user
 *.suo
 ASF/config/

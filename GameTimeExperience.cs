@@ -243,7 +243,7 @@ namespace SamModernScheduler1111
                 Dispatcher.BeginInvoke(new Action(RestoreGameTimeTrayWindow)));
             _gameTimeTrayMenu.Items.Add(AsfPageText("Выход", "Exit"), null, (_, __) =>
                 Dispatcher.BeginInvoke(new Action(() => { RestoreGameTimeTrayWindow(); Close(); })));
-            _gameTimeTrayIcon = new Forms.NotifyIcon { Icon = SystemIcons.Application, Text = "SAM Gaming Hub",
+            _gameTimeTrayIcon = new Forms.NotifyIcon { Icon = SystemIcons.Application, Text = "SMH — Steam Manager Hub",
                 ContextMenuStrip = _gameTimeTrayMenu, Visible = true };
             _gameTimeTrayIcon.DoubleClick += (_, __) => Dispatcher.BeginInvoke(new Action(RestoreGameTimeTrayWindow));
             _gameTimeTrayIcon.BalloonTipClicked += (_, __) => Dispatcher.BeginInvoke(new Action(RestoreGameTimeTrayWindow));
@@ -276,7 +276,7 @@ namespace SamModernScheduler1111
                     int count = _gameTimeNotifications;
                     _gameTimeNotifications = 0;
                     EnsureGameTimeTray();
-                    _gameTimeTrayIcon.ShowBalloonTip(4000, "SAM Gaming Hub",
+                    _gameTimeTrayIcon.ShowBalloonTip(4000, "SMH — Steam Manager Hub",
                         AsfPageText("Завершено игровых сессий: ", "Playtime sessions completed: ") + count,
                         Forms.ToolTipIcon.Info);
                 };

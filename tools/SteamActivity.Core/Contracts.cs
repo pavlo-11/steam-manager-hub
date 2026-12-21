@@ -57,6 +57,22 @@ namespace Sam.SteamActivity
         public string SafeError { get; set; }
     }
 
+    // Whitelisted status only. This intentionally carries no account key,
+    // bot name, credentials, authentication code, HTTP headers, or payloads.
+    public sealed class BotControlDiagnosticEvent
+    {
+        public string Stage { get; set; }
+        public string Action { get; set; }
+        public BotReadStatus? ReadStatus { get; set; }
+        public int? HttpStatusCode { get; set; }
+        public ConfirmationStatus? Confirmation { get; set; }
+        public SteamConnectionState? SteamConnection { get; set; }
+        public FarmState? Farm { get; set; }
+        public bool? KeepRunning { get; set; }
+        public int? RequiredInput { get; set; }
+        public long? ElapsedMilliseconds { get; set; }
+    }
+
     public interface IAsfBotControl
     {
         Task<BotSnapshot> GetSnapshotAsync(string botName, CancellationToken token);

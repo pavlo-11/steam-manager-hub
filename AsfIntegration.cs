@@ -222,6 +222,7 @@ namespace SamModernScheduler1111
                 catch (IOException) { }
                 catch (UnauthorizedAccessException) { }
                 SaveReport();
+                App.LogAsfFlow("process-started", "start", "success", elapsedMilliseconds: 0);
                 lock (inputSync)
                 {
                     inputScope = null;
@@ -371,6 +372,8 @@ namespace SamModernScheduler1111
             launchReport.ExitReason = ownedAsfExitRequested ? "SamExitRequested" :
                 launchReport.Stages.ContainsKey("IpcShutdown") ? "IpcShutdownLogged" : "NoConfirmedCause";
             SaveReport();
+            App.LogAsfFlow("process-exit", "stop", "completed",
+                elapsedMilliseconds: Math.Max(0, (long)(now - ownedAsfStarted).TotalMilliseconds));
             lastAsfExit = "ASF завершён (PID " + ownedAsfPid + ", код " + exitCode + "). " +
                 (ownedAsfExitRequested ? "SAM отправил запрос завершения." : "SAM не отправлял запрос завершения.") +
                 (reason == null ? "" : " Ошибка входа в этом процессе: " + reason + ".");
@@ -501,6 +504,7 @@ namespace SamModernScheduler1111
                 launchRequestedAt = DateTimeOffset.UtcNow;
                 lastAsfExit = null;
                 launchTask = Task.Run(() => MonitorLaunchAsync(settings, token));
+                App.LogAsfFlow("process-start-request", "start", "started");
                 return launchStatus;
             }
         }
@@ -571,9 +575,12 @@ namespace SamModernScheduler1111
                         try { health = await probe.CheckHealthAsync(token).ConfigureAwait(false); }
                         finally { backgroundProbe.Release(); }
                         bool ready = health.HasValue && (int)health.Value >= 200 && (int)health.Value < 300;
+                        bool becameReady = false;
                         lock (processSync)
                         {
                             if (lastAsfExit != null) return;
+                            becameReady = ready && launchStatus != "ASF запущен. IPC доступен." &&
+                                launchStatus != "ASF запущен. IPC доступен. Можно запускать бота.";
                             RefreshReport(ready);
                             var stages = launchReport?.Stages;
                             string stage = stages?.ContainsKey("IpcListening") == true ? "IPC открыл порт"
@@ -585,6 +592,8 @@ namespace SamModernScheduler1111
                                 stages?.ContainsKey("IpcVerified") == true ? "Связь с IPC потеряна." :
                                 "ASF запускается: " + stage + ".";
                         }
+                        if (becameReady) App.LogAsfFlow("process-ready", "check", "ready",
+                            httpStatus: health.HasValue ? (int?)health.Value : null);
                         await Task.Delay(ready ? 2000 : 500, token).ConfigureAwait(false);
                     }
                 }
@@ -592,6 +601,7 @@ namespace SamModernScheduler1111
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (Exception ex)
             {
+                App.LogAsfFlow("request-error", "start", "failed");
                 lock (processSync)
                     launchStatus = ex is InvalidOperationException && ex.Message.StartsWith("Для запуска из SAM", StringComparison.Ordinal)
                         ? ex.Message : ex is InvalidOperationException && ex.Message == "Another ASF executable is already running."
@@ -848,9 +858,29 @@ namespace SamModernScheduler1111
         internal async Task<string> ControlAsync(string key, string command, bool stopCurrentSam, CancellationToken token,
             Func<CancellationToken, Task<string>> releaseGameProcesses = null)
         {
-            await processCommand.WaitAsync(token).ConfigureAwait(false);
-            try { return await ControlCoreAsync(key, command, stopCurrentSam, token, releaseGameProcesses).ConfigureAwait(false); }
-            finally { processCommand.Release(); }
+            var elapsed = Stopwatch.StartNew();
+            App.LogAsfFlow("control-queued", command, "waiting");
+            bool acquired = false;
+            try
+            {
+                await processCommand.WaitAsync(token).ConfigureAwait(false);
+                acquired = true;
+                App.LogAsfFlow("control-entered", command, "started", elapsedMilliseconds: elapsed.ElapsedMilliseconds);
+                string result = await ControlCoreAsync(key, command, stopCurrentSam, token, releaseGameProcesses).ConfigureAwait(false);
+                App.LogAsfFlow("control-finished", command, "completed", elapsedMilliseconds: elapsed.ElapsedMilliseconds);
+                return result;
+            }
+            catch (OperationCanceledException)
+            {
+                App.LogAsfFlow("control-finished", command, "cancelled", elapsedMilliseconds: elapsed.ElapsedMilliseconds);
+                throw;
+            }
+            catch
+            {
+                App.LogAsfFlow("control-finished", command, "failed", elapsedMilliseconds: elapsed.ElapsedMilliseconds);
+                throw;
+            }
+            finally { if (acquired) processCommand.Release(); }
         }
 
         private async Task<string> ControlCoreAsync(string key, string command, bool stopCurrentSam, CancellationToken token,
@@ -868,13 +898,14 @@ namespace SamModernScheduler1111
                     return "Уже работает ASF из другого каталога. Завершите его перед входом из этой сборки.";
                 using (var ipc = createClient(saved))
                 {
-                    var control = new AsfBotControl(ipc, startDeadline: 30000);
+                    var control = new AsfBotControl(ipc, 30000, LogBotControlDiagnostic);
                     BotCommandResult result;
                     var attemptStartedUtc = DateTimeOffset.UtcNow;
                     bool startFarm = command == "start" || command == "resume";
                     if (startFarm)
                     {
                         var before = await ipc.GetBotSnapshotAsync(name, token).ConfigureAwait(false);
+                        TraceBotRead("bot-read", command, before);
                         if (before.Status != BotReadStatus.Success)
                             return before.HttpStatusCode == 401 || before.HttpStatusCode == 403
                                 ? "ASF отклонил пароль IPC. Проверьте пароль в настройках SAM и в ASF.json; команда бота не отправлена."
@@ -907,6 +938,14 @@ namespace SamModernScheduler1111
                         default: throw new ArgumentException("Unknown ASF command.");
                     }
                     UpdateAuthPrompt(saved, name, result.StateAfterCommand);
+                    App.LogAsfFlow("control-result", command,
+                        result.Confirmation == ConfirmationStatus.Confirmed ? "confirmed" :
+                        result.Confirmation == ConfirmationStatus.Timeout ? "timeout" :
+                        result.Confirmation == ConfirmationStatus.Failed ? "failed" : "unknown",
+                        steamState: result.StateAfterCommand?.SteamConnection.ToString(),
+                        farmState: result.StateAfterCommand?.Farm.ToString(),
+                        keepRunning: result.StateAfterCommand?.KeepRunning,
+                        requiredInput: result.StateAfterCommand?.RequiredInput);
                     if (command == "stop" && result.Confirmation == ConfirmationStatus.Confirmed)
                     {
                         lock (inputSync)
@@ -1071,6 +1110,44 @@ namespace SamModernScheduler1111
 
         internal Action<string> SetupDiagnostic { get; set; }
         private void TraceSetup(string stage) => SetupDiagnostic?.Invoke(stage);
+
+        private static void TraceBotRead(string stage, string operation, BotReadResult read)
+        {
+            App.LogAsfFlow(stage, operation, read?.Status == BotReadStatus.Success ? "success" : "unavailable",
+                read?.Status.ToString(), read?.HttpStatusCode, read?.Snapshot?.SteamConnection.ToString(),
+                read?.Snapshot?.Farm.ToString(), read?.Snapshot?.KeepRunning, read?.Snapshot?.RequiredInput);
+        }
+
+        private string lastAuthTraceSignature;
+        private void TraceAuthPrompt(BotReadResult read)
+        {
+            var snapshot = read?.Snapshot;
+            string signature = (read?.Status.ToString() ?? "Unknown") + "|" + snapshot?.SteamConnection + "|" +
+                snapshot?.Farm + "|" + snapshot?.KeepRunning + "|" + snapshot?.RequiredInput;
+            bool changed;
+            lock (inputSync)
+            {
+                changed = !string.Equals(lastAuthTraceSignature, signature, StringComparison.Ordinal);
+                if (changed) lastAuthTraceSignature = signature;
+            }
+            if (changed)
+                App.LogAsfFlow("auth-prompt", "check", read?.Status == BotReadStatus.Success ? "success" : "unavailable",
+                    read?.Status.ToString(), read?.HttpStatusCode, snapshot?.SteamConnection.ToString(),
+                    snapshot?.Farm.ToString(), snapshot?.KeepRunning, snapshot?.RequiredInput);
+        }
+
+        private static void LogBotControlDiagnostic(BotControlDiagnosticEvent trace)
+        {
+            if (trace == null) return;
+            string outcome = trace.Confirmation.HasValue
+                ? trace.Confirmation.Value == ConfirmationStatus.Confirmed ? "confirmed" :
+                  trace.Confirmation.Value == ConfirmationStatus.Timeout ? "timeout" :
+                  trace.Confirmation.Value == ConfirmationStatus.Failed ? "failed" : "unknown"
+                : null;
+            App.LogAsfFlow(trace.Stage, trace.Action, outcome, trace.ReadStatus?.ToString(), trace.HttpStatusCode,
+                trace.SteamConnection?.ToString(), trace.Farm?.ToString(), trace.KeepRunning, trace.RequiredInput,
+                trace.ElapsedMilliseconds);
+        }
 
         internal async Task<string> CreateBotAsync(Settings settings, string accountKey, string botName,
             string steamLogin, string steamPassword, CancellationToken token)
@@ -1289,7 +1366,8 @@ namespace SamModernScheduler1111
                 : runningAsf && bot.Steam == "Unknown" ? "checking"
                 : steamClientConnected ? "idle" : "disconnected");
             bool sameAccount = previous?.Account == account && previous != null;
-            bool handoffCanContinue = phase != "farm" && phase != "paused" && phase != "disconnected" && phase != "error";
+            bool handoffCanContinue = phase != "farm" && phase != "paused" && phase != "disconnected" && phase != "error" &&
+                !(bot.Steam == "Disconnected" && bot.KeepRunning == false);
             bool afterSamHandoff = handoffCanContinue && (switching == "toAsf" || sameAccount &&
                 (previous.AfterSamHandoff || previous.Kind == "toAsf"));
             bool continueAsfSwitch = switching == null && afterSamHandoff &&
@@ -1403,6 +1481,7 @@ namespace SamModernScheduler1111
                     read = await probe.GetBotSnapshotAsync(bot, token);
                 }
                 finally { backgroundProbe.Release(); }
+                TraceAuthPrompt(read);
                 if (isCurrent != null && !isCurrent()) return null;
                 var prompt = ObserveAuthPrompt(settings, bot, read.Snapshot);
                 if (read.Snapshot?.SteamConnection == SteamConnectionState.Connected &&
@@ -1458,14 +1537,34 @@ namespace SamModernScheduler1111
         internal async Task<string> SubmitBotInputAsync(Settings settings, string botName, int inputType,
             string value, CancellationToken token)
         {
-            await processCommand.WaitAsync(token).ConfigureAwait(false);
-            try { return await SubmitBotInputCoreAsync(settings, botName, inputType, value, token).ConfigureAwait(false); }
-            finally { processCommand.Release(); }
+            bool acquired = false;
+            try
+            {
+                await processCommand.WaitAsync(token).ConfigureAwait(false);
+                acquired = true;
+                return await SubmitBotInputCoreAsync(settings, botName, inputType, value, token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                App.LogAsfFlow("auth-input-result", "submit", "cancelled",
+                    inputKind: inputType == 3 ? "email-code" : inputType == 5 ? "mobile-code" : inputType == 7 ? "device-confirmation" : "other");
+                throw;
+            }
+            catch
+            {
+                App.LogAsfFlow("auth-input-result", "submit", "failed",
+                    inputKind: inputType == 3 ? "email-code" : inputType == 5 ? "mobile-code" : inputType == 7 ? "device-confirmation" : "other");
+                throw;
+            }
+            finally { if (acquired) processCommand.Release(); }
         }
 
         private async Task<string> SubmitBotInputCoreAsync(Settings settings, string botName, int inputType,
             string value, CancellationToken token)
         {
+            string inputKind = inputType == 3 ? "email-code" : inputType == 5 ? "mobile-code" :
+                inputType == 7 ? "device-confirmation" : "other";
+            App.LogAsfFlow("auth-input-submit", "submit", "started", inputKind: inputKind);
             botName = AccountBindingRegistry.ValidateBotName(botName);
             if (inputType != 3 && inputType != 5 && inputType != 7) return "Неподдерживаемый тип ввода Steam Guard.";
             if (string.IsNullOrWhiteSpace(value) || value.Length > 32 || (inputType == 7 && value != "Y" && value != "N"))
@@ -1474,11 +1573,17 @@ namespace SamModernScheduler1111
             using (var probe = createClient(settings))
             {
                 var read = await probe.GetBotSnapshotAsync(botName, token).ConfigureAwait(false);
+                TraceBotRead("bot-read", "submit", read);
                 var prompt = ObserveAuthPrompt(settings, botName, read.Snapshot);
                 if (AnyAsfProcessRunning() && !IsExpectedAsfRunning(ResolveLaunchPaths(settings.ExecutablePath).Executable))
                     return "Подтвердите работу ASF из текущей сборки перед передачей ввода.";
                 if (!CanSubmitPrompt(prompt, inputType))
+                {
+                    App.LogAsfFlow("auth-input-result", "submit", "rejected", read.Status.ToString(), read.HttpStatusCode,
+                        read.Snapshot?.SteamConnection.ToString(), read.Snapshot?.Farm.ToString(), read.Snapshot?.KeepRunning,
+                        read.Snapshot?.RequiredInput, inputKind: inputKind);
                     return "Запрос Steam Guard изменился. Обновите статус.";
+                }
                 using (var http = CreateIpcHttp(settings))
                 using (var request = new HttpRequestMessage(HttpMethod.Post,
                     new Uri(http.BaseAddress, "Api/Bot/" + Uri.EscapeDataString(botName) + "/Input")))
@@ -1486,12 +1591,25 @@ namespace SamModernScheduler1111
                     request.Content = new StringContent(new JavaScriptSerializer().Serialize(new { Type = inputType, Value = value.Trim() }), Encoding.UTF8, "application/json");
                     using (var response = await http.SendAsync(request, token).ConfigureAwait(false))
                     {
-                        if (!response.IsSuccessStatusCode) return "ASF отклонил код подтверждения (HTTP " + (int)response.StatusCode + ").";
+                        if (!response.IsSuccessStatusCode)
+                        {
+                            App.LogAsfFlow("auth-input-result", "submit", "rejected", httpStatus: (int)response.StatusCode,
+                                inputKind: inputKind);
+                            return "ASF отклонил код подтверждения (HTTP " + (int)response.StatusCode + ").";
+                        }
                         string body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
                         var envelope = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(body);
                         if (envelope == null || !(envelope.TryGetValue("Success", out object success) && success is bool && (bool)success))
+                        {
+                            App.LogAsfFlow("auth-input-result", "submit", "rejected", httpStatus: (int)response.StatusCode,
+                                inputKind: inputKind);
                             return "ASF не подтвердил код. Проверьте код и повторите попытку.";
+                        }
                         UpdateAuthPrompt(settings, botName, read.Snapshot, acceptedType: inputType);
+                        App.LogAsfFlow("auth-input-result", "submit", "accepted", httpStatus: (int)response.StatusCode,
+                            steamState: read.Snapshot?.SteamConnection.ToString(), farmState: read.Snapshot?.Farm.ToString(),
+                            keepRunning: read.Snapshot?.KeepRunning, requiredInput: read.Snapshot?.RequiredInput,
+                            inputKind: inputKind);
                         return inputType == 7
                             ? "Ответ передан ASF. Ожидаем результат входа."
                             : "ASF принял код Steam Guard. Если бот остановлен, нажмите «Продолжить вход».";

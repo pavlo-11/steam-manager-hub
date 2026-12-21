@@ -7,7 +7,7 @@
     <PlatformTarget>x86</PlatformTarget>
     <Prefer32Bit>true</Prefer32Bit>
     <LangVersion>7.3</LangVersion>
-    <AssemblyName>SAM</AssemblyName>
+    <AssemblyName>SMH</AssemblyName>
     <RootNamespace>SamModernScheduler1111</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
@@ -38,6 +38,7 @@
   </ItemGroup>
   <ItemGroup>
     <Content Include="WebUI\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="LICENSE;NOTICE;README.md;SECURITY.md;THIRD_PARTY_NOTICES.md;licenses\**\*;docs\assets\**\*" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="ASF\**\*" Exclude="ASF\config\**\*;ASF\logs\**\*;ASF\cache\**\*;ASF\log.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="vendor\WebView2Loader.dll" Link="WebView2Loader.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

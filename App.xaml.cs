@@ -52,6 +52,7 @@ namespace SamModernScheduler1111
                         AppendDiagnostic(path, line);
                         if (appId == 0 && (message.StartsWith("library-", StringComparison.Ordinal) ||
                             message.StartsWith("asf-setup ", StringComparison.Ordinal) ||
+                            message.StartsWith("asf-flow ", StringComparison.Ordinal) ||
                             message.StartsWith("error stage=", StringComparison.Ordinal)))
                         {
                             string report = DateTime.UtcNow.ToString("O") + " version=" +
@@ -63,6 +64,53 @@ namespace SamModernScheduler1111
                 }
             }
             catch (Exception ex) { Debug.WriteLine("Steam diagnostic log: " + ex.GetType().Name); }
+        }
+
+        // ASF flow diagnostics deliberately accept only low-risk, structured values.
+        // Never pass usernames, account IDs, bot names, passwords, codes, tokens,
+        // HTTP headers, request bodies, response bodies, or exception messages here.
+        public static void LogAsfFlow(string stage, string operation = null, string outcome = null,
+            string readStatus = null, int? httpStatus = null, string steamState = null,
+            string farmState = null, bool? keepRunning = null, int? requiredInput = null,
+            long? elapsedMilliseconds = null, string inputKind = null)
+        {
+            try
+            {
+                string message = "asf-flow stage=" + Allowed(stage,
+                    "request-received", "request-finished", "control-queued", "control-entered", "control-finished",
+                    "bot-read", "control-dispatch", "control-result", "auth-prompt", "auth-input-submit",
+                    "auth-input-result", "farm-switch", "account-reservation", "poll", "process-ready",
+                    "process-exit", "snapshot-error", "request-error", "http-response", "command-send",
+                    "command-acknowledged", "command-entered", "command-timeout", "command-finished",
+                    "command-queued", "start-preflight-ready", "start-preflight-rejected", "state-poll",
+                    "state-unknown", "guard-input-required", "switch-wait", "switch-acquired",
+                    "switch-unavailable", "account-lock-wait", "account-lock-acquired", "control-exception",
+                    "process-start-request", "process-started", "process-ready", "process-exit");
+                if (operation != null) message += " operation=" + Allowed(operation, "start", "resume", "pause", "stop", "cancel", "submit", "create", "save", "check", "load", "other");
+                if (outcome != null) message += " outcome=" + Allowed(outcome,
+                    "started", "completed", "accepted", "rejected", "confirmed", "timeout", "failed", "unknown",
+                    "waiting", "cancelled", "busy", "ready", "unavailable", "success", "error", "other");
+                if (readStatus != null) message += " read=" + Allowed(readStatus, "Success", "Timeout", "Unavailable", "HttpError", "InvalidResponse", "NotFound", "Unknown");
+                if (httpStatus.HasValue && httpStatus.Value >= 100 && httpStatus.Value <= 599) message += " http=" + httpStatus.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                if (steamState != null) message += " steam=" + Allowed(steamState, "Connected", "Disconnected", "Unknown");
+                if (farmState != null) message += " farm=" + Allowed(farmState, "Farming", "Paused", "Idle", "Unknown");
+                if (keepRunning.HasValue) message += " keepRunning=" + (keepRunning.Value ? "true" : "false");
+                if (requiredInput.HasValue) message += " requiredInput=" + (requiredInput.Value == 0 || requiredInput.Value == 3 || requiredInput.Value == 5 || requiredInput.Value == 7
+                    ? requiredInput.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "other");
+                if (elapsedMilliseconds.HasValue && elapsedMilliseconds.Value >= 0 && elapsedMilliseconds.Value <= 86400000)
+                    message += " elapsedMs=" + elapsedMilliseconds.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                if (inputKind != null) message += " inputKind=" + Allowed(inputKind, "email-code", "mobile-code", "device-confirmation", "other");
+                LogSteamDiagnostic(0, message);
+            }
+            catch (Exception ex) { Debug.WriteLine("ASF flow diagnostic: " + ex.GetType().Name); }
+        }
+
+        private static string Allowed(string value, params string[] allowed)
+        {
+            if (value == null) return "other";
+            foreach (string item in allowed)
+                if (string.Equals(value, item, StringComparison.Ordinal)) return item;
+            return "other";
         }
     }
 }

@@ -5,8 +5,8 @@ This working tree is based on the unmodified `AsfFinalCheckpoint/source` checkpo
 ## Build
 
 - Target: .NET Framework 4.8, x86.
-- Build: `dotnet msbuild SamModernScheduler1111.csproj -t:Rebuild -p:Configuration=Release -p:Platform=x86`
-- Main output: `bin/x86/Release/net48/SAM.exe`.
+- Build: `dotnet msbuild SMH.csproj -t:Rebuild -p:Configuration=Release -p:Platform=x86`
+- Main output: `bin/x86/Release/net48/SMH.exe`.
 - ASF is bundled as a separate x64 process. WebView2 and SAM.API references are in `vendor/`.
 
 ## Dependency provenance

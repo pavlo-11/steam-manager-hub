@@ -1643,7 +1643,8 @@ private void LogBulkActivity(string category, string message)
                     case "asfSettings":
                         if (_isHubWindow)
                         {
-                            new AsfSettingsDialog(_asfIntegration, _steamId) { Owner = this }.ShowDialog();
+                            new AsfSettingsDialog(_asfIntegration, _steamId,
+                                string.Equals(_settings.Language, "english", StringComparison.OrdinalIgnoreCase)) { Owner = this }.ShowDialog();
                             await HandleAsfPageAsync("asfLoad", msg);
                         }
                         break;
@@ -4271,7 +4272,7 @@ private void LogBulkActivity(string category, string message)
         private bool IsTrustedSteamProcessImage(SteamActivityKind kind, string path)
         {
             string expected = kind == SteamActivityKind.GameTime ? GameTimeWorkerPath :
-                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "SAM.exe");
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "SMH.exe");
             return string.Equals(path, expected, StringComparison.OrdinalIgnoreCase);
         }
 
@@ -4790,7 +4791,7 @@ private void LogBulkActivity(string category, string message)
             ulong account = session.Account;
             string executable = GameTimeWorkerPath;
             if (string.IsNullOrWhiteSpace(executable) || !File.Exists(executable))
-                throw new InvalidOperationException("Не найден SAM.GameTime.Worker.exe рядом с SAM.exe.");
+                throw new InvalidOperationException("Не найден SAM.GameTime.Worker.exe рядом с SMH.exe.");
             string readyId = Guid.NewGuid().ToString("N");
             string eventName = "Local\\SamGameTimeReady_" + readyId;
             using (var channel = GameTimeControlChannel.Create(readyId))
@@ -5099,14 +5100,23 @@ private void LogBulkActivity(string category, string message)
         private async Task HandleAsfPageAsync(string command, Dictionary<string, object> message)
         {
             string requestId = GetString(message, "requestId");
+            string flowOperation = command == "asfControl" ? GetString(message, "action") :
+                command == "asfBotInput" ? "submit" : command == "asfCreateBot" ? "create" :
+                command == "asfSave" ? "save" : command == "asfCheck" ? "check" :
+                command == "asfStartProcess" ? "start" : command == "asfStopProcess" ? "stop" :
+                command == "asfCancelWait" ? "cancel" : "load";
+            App.LogAsfFlow("request-received", flowOperation, "started");
             if (_asfPageBusy)
             {
+                App.LogAsfFlow("request-finished", flowOperation, "busy");
                 PostJson(new { type = "asfPage", requestId, data = new { error = AsfPageText(
                     "Предыдущая команда ASF ещё выполняется.",
                     "The previous ASF command is still running.") } });
                 return;
             }
             _asfPageBusy = true;
+            var flowElapsed = Stopwatch.StartNew();
+            string flowOutcome = "completed";
             long revision = ++_asfPageRevision;
             CancellationTokenSource accountRequest = null;
             try
@@ -5280,11 +5290,28 @@ private void LogBulkActivity(string category, string message)
                     if (_activityView?.Account == key && _activityView.FarmWaitSince.HasValue &&
                         long.TryParse(GetString(message, "since"), out long since) && _activityView.FarmWaitSince == since)
                     {
-                        status = (await _asfIntegration.ControlAsync(key, "stop", accountRequest.Token)).Split('\n')[0];
-                        if (status == "Команда подтверждена.")
+                        var currentBot = await _asfIntegration.GetAuthPromptAsync(saved, key, accountRequest.Token);
+                        bool alreadyStopped = currentBot != null && currentBot.Available && currentBot.Steam == "Disconnected" &&
+                            currentBot.KeepRunning == false;
+                        if (!alreadyStopped)
+                            status = (await _asfIntegration.ControlAsync(key, "stop", accountRequest.Token)).Split('\n')[0];
+                        else
+                            status = AsfPageText("Бот уже остановлен. Ожидание отменено.", "The bot is already stopped. Wait cancelled.");
+
+                        if (status == "Команда подтверждена." || alreadyStopped)
                         {
-                            status = AsfPageText("Ожидание отменено. Бот ASF остановлен.", "Wait cancelled. The ASF bot has stopped.");
-                            _activityView = AsfIntegration.BuildActivity(key, new AsfIntegration.AuthPrompt(), false,
+                            var stoppedBot = alreadyStopped ? currentBot : new AsfIntegration.AuthPrompt
+                            {
+                                Available = true,
+                                Steam = "Disconnected",
+                                Farm = "Idle",
+                                KeepRunning = false
+                            };
+                            if (!alreadyStopped)
+                                status = AsfPageText("Ожидание отменено. Бот ASF остановлен.", "Wait cancelled. The ASF bot has stopped.");
+                            string processStatus = _asfIntegration.GetAsfProcessStatus();
+                            _activityView = AsfIntegration.BuildActivity(key, stoppedBot, processStatus == "ASF запущен из SAM" ||
+                                processStatus == "ASF уже запущен",
                                 _steamConnected, ReadWindowsInternetStatus(), false, null,
                                 DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), null);
                             _asfIntegration.PublishActivity(_activityView);
@@ -5332,11 +5359,13 @@ private void LogBulkActivity(string category, string message)
             }
             catch (OperationCanceledException) when (accountRequest?.IsCancellationRequested == true)
             {
+                flowOutcome = "cancelled";
                 PostJson(new { type = "asfPage", requestId, revision, data = new { error = AsfPageText(
                     "Аккаунт Steam изменился. Команда отменена.", "The Steam account changed. The command was cancelled.") } });
             }
             catch (Exception ex)
             {
+                flowOutcome = "failed";
                 System.Diagnostics.Debug.WriteLine("ASF page: " + command + ", " + ex.GetType().Name);
                 string error;
                 App.LogError("AsfPage", ex);
@@ -5356,6 +5385,8 @@ private void LogBulkActivity(string category, string message)
             }
             finally
             {
+                App.LogAsfFlow("request-finished", flowOperation, flowOutcome,
+                    elapsedMilliseconds: flowElapsed.ElapsedMilliseconds);
                 accountRequest?.Dispose();
                 _asfPageBusy = false;
                 if (command == "asfControl" && !_isClosing)
