@@ -6,7 +6,9 @@ Never include Steam passwords, Steam Guard codes, ASF IPC passwords, bot configu
 
 ## What SMH stores
 
-SMH protects the saved ASF IPC password with Windows DPAPI for the current user. ASF remains a separate process and manages its own bot configuration and Steam sign-in. A release archive must not contain `ASF/config/`, `ASF/logs/`, `ASF/cache/`, or user data generated while running the app.
+SMH protects the saved ASF IPC password in its settings with Windows DPAPI for the current user. ASF also stores the IPC password in readable JSON in `ASF/config/ASF.json`. When you create a bot, SMH sends the Steam password to ASF's local encryption endpoint, then saves the ASF-encrypted result and a readable Steam login name in `ASF/config/<bot>.json`. One-time Steam Guard input is sent to ASF over local IPC. ASF remains a separate process and manages its own bot configuration and Steam sign-in.
+
+Keep `ASF/config/` outside shared and cloud-synced folders. A release archive must not contain `ASF/config/`, `ASF/logs/`, `ASF/cache/`, or user data generated while running the app.
 
 Local IPC is intended for use on the same machine. If you expose ASF IPC to a network, secure it according to ASF's own documentation and understand that this changes your risk.
 

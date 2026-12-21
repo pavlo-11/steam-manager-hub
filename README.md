@@ -73,8 +73,9 @@ ASF and Steam may require you to approve sign-in in your authenticator. Never sh
 
 ## Security and privacy
 
-- The source is open for inspection. SMH's ASF connection uses local IPC; the IPC password saved by SMH is encrypted for the current Windows user with DPAPI.
-- ASF is a separate bundled component. Steam sign-in and Steam Guard are handled through the user-driven ASF setup flow; SMH does not ship with an account or credentials.
+- The source is open for inspection. SMH restricts ASF IPC to loopback addresses. The IPC password saved in SMH settings is encrypted for the current Windows user with DPAPI; ASF also keeps its own IPC password in the local `ASF/config/ASF.json` file.
+- During bot creation, SMH sends the Steam password to ASF's local encryption endpoint and stores the ASF-encrypted result in `ASF/config/<bot>.json`. The Steam login name is stored there in readable text. Steam Guard input is submitted to ASF over local IPC. SMH does not ship with an account or credentials.
+- Treat the whole `ASF/config/` directory as sensitive. Keep it out of shared or cloud-synced folders and do not upload it, even though Git and the official release archive exclude it.
 - Release archives exclude local ASF bot configuration, logs, caches, and SMH account data. Check your archive before redistributing a modified build.
 - Do not post raw logs or configuration files publicly: they may contain account identifiers or other sensitive information. Redact them before opening an issue.
 - Achievement and farming automation can be subject to Steam, game-specific, and third-party service rules. SMH cannot promise that an account will be free of restrictions.
