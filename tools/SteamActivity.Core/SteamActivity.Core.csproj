@@ -15,6 +15,7 @@
     <Compile Include="Journal.cs"/>
     <Compile Include="Coordinator.cs"/>
     <Compile Include="GameTimePreparation.cs"/>
+    <Compile Include="GameTimeBatch.cs"/>
     <Compile Include="SteamActivitySwitchSignal.cs"/>
     <Compile Include="..\AsfIpcProbe\SteamSessionMutexLockProvider.cs"><Link>SteamSessionMutexLockProvider.cs</Link></Compile>
   </ItemGroup>

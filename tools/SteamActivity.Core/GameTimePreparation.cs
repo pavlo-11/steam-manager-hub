@@ -20,6 +20,7 @@ namespace Sam.SteamActivity
         }
 
         public CancellationToken TimeoutToken => _deadline.Token;
+        public bool IsReady => _ready.Task.Status == TaskStatus.RanToCompletion && _ready.Task.Result;
 
         public void Pause()
         {

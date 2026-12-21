@@ -816,6 +816,10 @@ kbd { background: var(--inset); border: 1px solid var(--border-hover); border-ra
 .gametime-progress span { height: 100%; display: block; border-radius: inherit; background: var(--green); transition: width .2s linear; }
 .gametime-footnote { display: block; margin-top: 6px; color: var(--text-sec); font-size: .7rem; line-height: 1.35; }
 .gametime-session .farm-stop { white-space: nowrap; min-width: 38px; min-height: 36px; }
+.gametime-results { margin-top: 16px; overflow-wrap: anywhere; }
+.gametime-results h3 { margin-bottom: 6px; font-size: .95rem; }
+.gametime-results ul { margin: 0; padding-inline-start: 1.25rem; color: var(--text-sec); }
+.gametime-results li + li { margin-top: 5px; }
 .gametime-modal-backdrop { z-index: 92; padding: 16px; }
 .gametime-dialog { width: min(840px, 96vw); max-height: min(92vh, 880px); display: flex; flex-direction: column; padding: 18px; }
 .gametime-dialog-head, .gametime-dialog-tools, .gametime-config-heading, .gametime-dialog-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; }

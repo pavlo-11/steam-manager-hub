@@ -2325,6 +2325,70 @@
 
   let gameTimeView = { games: [], sessions: [], account: '', steamConnected: false, busy: false, activeCount: 0,
     completedCount: 0, categoryStartedUtc: null, selectedGames: new Set(), perGame: {}, sort: 'name', mode: 'time', duration: '3600' };
+  const gameTimeBatches = new Map();
+  const gameTimeRetrySettings = new Map();
+  let gameTimeLastBatch = [];
+  let gameTimeRequestSequence = 0;
+  const gameTimeStatusLabels = {
+    Pending: ['В очереди', 'Queued'], Preparing: ['Подготовка', 'Preparing'],
+    Starting: ['Запускается…', 'Starting…'], Running: ['Активна', 'Running'],
+    Stopping: ['Останавливается…', 'Stopping…'], Completed: ['Завершена', 'Completed'],
+    Cancelled: ['Остановлена', 'Stopped'], Failed: ['Ошибка', 'Failed'],
+    TimedOut: ['Превышено время ожидания', 'Timed out']
+  };
+  const gameTimeReasonLabels = {
+    DurationReached: ['Достигнута длительность', 'Duration reached'],
+    EstimatedTargetReached: ['Исчерпано расчётное время до цели Steam', 'Estimated time to Steam goal elapsed'],
+    UserStopped: ['Остановлено пользователем', 'Stopped by user'],
+    CoordinatorStopped: ['Остановлено при переключении Steam', 'Stopped by Steam switch'],
+    SteamDisconnected: ['Steam отключён', 'Steam disconnected'],
+    AccountChanged: ['Изменён аккаунт Steam', 'Steam account changed'],
+    WorkerFailed: ['Сбой процесса игрового времени', 'Playtime worker failed'],
+    Closing: ['Закрытие SAM', 'SAM closing'],
+    SwitchDeclined: ['Переключение отменено', 'Steam switch declined'],
+    PreparationFailed: ['Не удалось подготовить сессию Steam', 'Steam session preparation failed']
+  };
+  function gameTimeLabel(labels, key) {
+    return labels[key]?.[document.documentElement.lang === 'en' ? 1 : 0] || '';
+  }
+  function renderGameTimeResults() {
+    const host = $('gametime-results');
+    const results = new Map(gameTimeLastBatch.map(item => [Number(item.AppId), item]));
+    for (const item of (gameTimeView.recent || []).slice().reverse()) {
+      if (!gameTimeView.sessions.some(session => Number(session.appId) === Number(item.AppId)) &&
+          !gameTimeLastBatch.some(entry => entry.AppId === item.AppId && entry.Status !== 'Running'))
+        results.set(Number(item.AppId), item);
+    }
+    host.hidden = results.size === 0;
+    host.innerHTML = results.size === 0 ? '' : '<h3>' +
+      (document.documentElement.lang === 'en' ? 'Session results' : 'Результаты сессий') +
+      '</h3><ul>' + Array.from(results.values(), item => {
+        const name = item.Name || ('AppID ' + item.AppId);
+        const status = gameTimeLabel(gameTimeStatusLabels, item.Status);
+        const detail = item.Detail || gameTimeLabel(gameTimeReasonLabels, item.Reason);
+        return '<li><strong>' + esc(name) + '</strong> · ' + esc(status) +
+          (detail ? ' · ' + esc(detail) : '') + '</li>';
+      }).join('') + '</ul>';
+  }
+  function renderGameTimeBatchResult(result) {
+    const command = gameTimeBatches.get(result.RequestId);
+    if (!command || command.account !== result.Account) return;
+    gameTimeBatches.delete(result.RequestId);
+    if (gameTimeView.account !== result.Account) return;
+    gameTimeLastBatch = result.Games || [];
+    for (const item of gameTimeLastBatch) {
+      const id = Number(item.AppId);
+      const game = command.games.find(entry => entry.appId === id);
+      if (game && ['Failed', 'TimedOut', 'Cancelled'].includes(item.Status)) {
+        gameTimeRetrySettings.set(id, game.mode === 'target' ? { mode: 'target', target: String(game.targetHours) }
+          : game.mode === 'unlimited' ? { mode: '0' }
+          : { mode: 'custom', minutes: game.durationSeconds / 60 });
+      }
+    }
+    renderGameTimeStartButton();
+    renderGameTimeResults();
+  }
+
   function gameTimeClock(totalSeconds) {
     const seconds = Math.max(0, Math.floor(totalSeconds || 0));
     const hours = Math.floor(seconds / 3600);
@@ -2387,9 +2451,10 @@
   function renderGameTimeStartButton() {
     const dict = currentDict();
     const start = $('gametime-start');
-    const ready = gameTimeView.steamConnected && gameTimeView.selectedGames.size > 0 && !gameTimeView.busy;
+    const busy = gameTimeView.busy || gameTimeBatches.size > 0;
+    const ready = gameTimeView.steamConnected && gameTimeView.selectedGames.size > 0 && !busy;
     start.disabled = !ready;
-    start.textContent = gameTimeView.busy ? dict.gameTimeBusy : dict.gameTimeStartSelected;
+    start.textContent = busy ? dict.gameTimeBusy : dict.gameTimeStartSelected;
   }
   const gameTimeStopsPending = new Set();
   function renderGameTimeClock() {
@@ -2399,9 +2464,10 @@
     $('gametime-empty').hidden = sessions.length !== 0;
     badge.hidden = sessions.length === 0;
     badge.textContent = String(sessions.length);
-    $('gametime-active-count').textContent = String(sessions.length);
+    $('gametime-active-count').textContent = String(sessions.filter(session => session.status === 'Running').length);
     $('gametime-completed-count').textContent = String(gameTimeView.completedCount || 0);
-    $('gametime-stop-all').disabled = sessions.length === 0;
+    $('gametime-stop-all').disabled = gameTimeView.stoppingAll ||
+      !sessions.some(session => session.status !== 'Stopping' && !gameTimeStopsPending.has(Number(session.appId)));
     $('gametime-add').disabled = !gameTimeView.steamConnected;
     const categoryElapsed = gameTimeView.categoryStartedUtc ? Math.max(0, (Date.now() - Date.parse(gameTimeView.categoryStartedUtc)) / 1000) : 0;
     $('gametime-overall-elapsed').textContent = gameTimeClock(categoryElapsed);
@@ -2444,14 +2510,13 @@
       }
       card.querySelector('.gametime-session-name').textContent = session.name || ('AppID ' + id);
       const status = card.querySelector('.gametime-session-status');
-      const stopping = session.stopping || gameTimeView.stoppingAll || gameTimeStopsPending.has(id);
-      status.textContent = stopping ? currentDict().gameTimeStopping
-        : session.starting ? currentDict().gameTimeStarting : currentDict().gameTimeRunning;
+      const stopping = session.status === 'Stopping' || gameTimeView.stoppingAll || gameTimeStopsPending.has(id);
+      status.textContent = gameTimeLabel(gameTimeStatusLabels, stopping ? 'Stopping' : session.status);
       card.querySelector('[data-game-time-stop]').disabled = Boolean(stopping);
-      status.dataset.starting = String(Boolean(session.starting));
+      status.dataset.starting = String(session.status !== 'Running');
       card.querySelector('.gametime-steam-total').textContent = gameTimeHours(confirmed);
-      card.querySelector('.gametime-elapsed').textContent = session.starting ? '—' : gameTimeClock(elapsed);
-      card.querySelector('.gametime-remaining').textContent = session.starting ? '—'
+      card.querySelector('.gametime-elapsed').textContent = session.status !== 'Running' ? '—' : gameTimeClock(elapsed);
+      card.querySelector('.gametime-remaining').textContent = session.status !== 'Running' ? '—'
         : remaining === null ? currentDict().gameTimeSessionUnlimited : gameTimeClock(remaining);
       card.querySelector('.gametime-progress span').style.width = progress + '%';
       card.querySelector('.gametime-progress').hidden = !goal && !duration;
@@ -2463,6 +2528,13 @@
   function renderGameTimeState(data) {
     if (data.account && state.shell.steamId && data.account !== state.shell.steamId) return;
     const accountChanged = Boolean(gameTimeView.account && data.account && gameTimeView.account !== data.account);
+    if (accountChanged) {
+      gameTimeRetrySettings.clear();
+      gameTimeBatches.clear();
+      gameTimeStopsPending.clear();
+      gameTimeView.perGame = {};
+      gameTimeLastBatch = [];
+    }
     gameTimeView = { ...gameTimeView, ...data, games: data.games || [],
       sessions: data.sessions || (data.active ? [data.active] : []),
       selectedGames: accountChanged ? new Set() : gameTimeView.selectedGames };
@@ -2470,6 +2542,9 @@
     $('gametime-account-status').dataset.connected = String(Boolean(data.steamConnected));
     renderGameTimePicker();
     renderGameTimeClock();
+    renderGameTimeResults();
+    const activeIds = new Set(gameTimeView.sessions.map(session => Number(session.appId)));
+    for (const id of gameTimeStopsPending) if (!activeIds.has(id)) gameTimeStopsPending.delete(id);
   }
   $('gametime-search').addEventListener('input', renderGameTimePicker);
   $('gametime-picker').addEventListener('change', e => {
@@ -2483,6 +2558,12 @@
   });
   $('gametime-sort').addEventListener('change', e => { gameTimeView.sort = e.target.value; renderGameTimePicker(); });
   $('gametime-add').addEventListener('click', () => {
+    for (const [id, settings] of gameTimeRetrySettings) {
+      if (!gameTimeView.games.some(game => Number(game.appId) === id) ||
+          gameTimeView.sessions.some(session => Number(session.appId) === id)) continue;
+      gameTimeView.selectedGames.add(id);
+      if (!gameTimeView.perGame[id]) gameTimeView.perGame[id] = settings;
+    }
     $('gametime-dialog-account').textContent = gameTimeView.account ? `${currentDict().gameTimeSteamOnline} · ${gameTimeView.account}` : currentDict().gameTimeSteamOffline;
     $('gametime-add-modal').hidden = false;
     renderGameTimePicker();
@@ -2524,7 +2605,7 @@
   });
   $('gametime-start').addEventListener('click', () => {
     const ids = Array.from(gameTimeView.selectedGames).filter(id => !gameTimeView.sessions.some(session => Number(session.appId) === Number(id)));
-    if (!ids.length || gameTimeView.busy) return;
+    if (!ids.length || gameTimeView.busy || gameTimeBatches.size) return;
     const commands = [];
     for (const appId of ids) {
       const individual = gameTimeView.perGame[appId];
@@ -2549,15 +2630,19 @@
         toast('warn', name + ' · ' + message);
         return;
       }
-      commands.push({ appId, durationSeconds, targetHours });
+      commands.push(requiresTarget ? { appId, mode: 'target', targetHours }
+        : durationSeconds === 0 ? { appId, mode: 'unlimited' } : { appId, mode: 'duration', durationSeconds });
     }
-    gameTimeView.busy = true;
+    const requestId = globalThis.crypto?.randomUUID?.() || ('batch-' + Date.now().toString(36) + '-' + (++gameTimeRequestSequence));
+    const account = gameTimeView.account;
+    gameTimeBatches.set(requestId, { account, games: commands });
+    for (const game of commands) gameTimeRetrySettings.delete(game.appId);
+    gameTimeLastBatch = gameTimeLastBatch.filter(item => !commands.some(game => game.appId === Number(item.AppId)));
     $('gametime-add-modal').hidden = true;
-    renderGameTimeStartButton();
-    for (const command of commands) send('gameTimeStart', { appId: command.appId, durationSeconds: command.durationSeconds,
-      targetHours: command.targetHours, account: gameTimeView.account });
     gameTimeView.selectedGames.clear();
     gameTimeView.perGame = {};
+    renderGameTimeStartButton();
+    send('gameTimeStartBatch', { requestId, account, games: commands });
   });
   $('gametime-sessions').addEventListener('click', e => {
     const stop = e.target.closest('[data-game-time-stop]');
@@ -2567,7 +2652,12 @@
     renderGameTimeClock();
     send('gameTimeStop', { appId, account: gameTimeView.account });
   });
-  $('gametime-stop-all').addEventListener('click', () => send('gameTimeStopAll', { account: gameTimeView.account }));
+  $('gametime-stop-all').addEventListener('click', () => {
+    if ($('gametime-stop-all').disabled) return;
+    for (const session of gameTimeView.sessions) gameTimeStopsPending.add(Number(session.appId));
+    renderGameTimeClock();
+    send('gameTimeStopAll', { account: gameTimeView.account });
+  });
 
   let steamActivity = null;
   let steamWaitCancellation = false;
@@ -3195,6 +3285,7 @@
       switch (d.type) {
         case 'steamActivity': renderSteamActivity(d.activity, d.canCancel); break;
         case 'gameTime': renderGameTimeState(d); break;
+        case 'gameTimeBatchResult': renderGameTimeBatchResult(d.result); break;
         case 'asfSnapshot': {
           if (asfBusy || d.revision < asfRevision || d.key !== (state.shell.steamId || '')) break;
           const now = Date.now();
