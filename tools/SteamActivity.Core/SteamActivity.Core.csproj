@@ -14,6 +14,8 @@
     <Compile Include="Control.cs"/>
     <Compile Include="Journal.cs"/>
     <Compile Include="Coordinator.cs"/>
+    <Compile Include="SteamSessionPolicy.cs"/>
+    <Compile Include="SteamProcessJournal.cs"/>
     <Compile Include="GameTimePreparation.cs"/>
     <Compile Include="GameTimeBatch.cs"/>
     <Compile Include="GameTimeClock.cs"/>

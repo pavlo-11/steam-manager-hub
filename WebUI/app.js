@@ -11,6 +11,7 @@
       gameTimeTitle: 'Игровое время', gameTimeWaitingSteam: 'Проверяем Steam…',
       gameTimeSingleLimit: 'Одна активная игра', gameTimeActive: 'Активная сессия',
       gameTimeAdd: 'Добавить игры', gameTimeStopAll: 'Остановить все', gameTimeSessions: 'Игровые сессии',
+      steamRecoveryStop: 'Завершить обнаруженные сессии SAM',
       gameTimeActiveCount: 'Активные игры', gameTimeOverallElapsed: 'Общее время сессии', gameTimeCompletedCount: 'Завершено за запуск',
       gameTimeAddTitle: 'Добавить игры', gameTimeSortName: 'По названию', gameTimeSortPlaytime: 'По игровому времени',
       gameTimeSelected: 'Выбрано:', gameTimeCommonSettings: 'Параметры выбранных игр', gameTimeCommonHint: 'Общие для этого запуска',
@@ -406,6 +407,7 @@
       gameTimeTitle: 'Playtime', gameTimeWaitingSteam: 'Checking Steam…',
       gameTimeSingleLimit: 'One active game', gameTimeActive: 'Active session',
       gameTimeAdd: 'Add games', gameTimeStopAll: 'Stop all', gameTimeSessions: 'Game sessions',
+      steamRecoveryStop: 'End detected SAM sessions',
       gameTimeActiveCount: 'Active games', gameTimeOverallElapsed: 'Overall session time', gameTimeCompletedCount: 'Completed this run',
       gameTimeAddTitle: 'Add games', gameTimeSortName: 'By name', gameTimeSortPlaytime: 'By playtime',
       gameTimeSelected: 'Selected:', gameTimeCommonSettings: 'Selected game settings', gameTimeCommonHint: 'Shared for this launch',
@@ -2404,10 +2406,30 @@
       gameTimeBatches.clear();
       gameTimeStopsPending.clear();
       gameTimeLastBatch = [];
+      $('steam-recovery').hidden = true;
       $('gametime-batch-progress').hidden = true;
     }
     return true;
   }
+
+  function applySteamRecovery(data) {
+    if (data.account !== gameTimeView.account && data.account !== String(state.shell.steamId || 0)) return;
+    const kinds = data.processes || [];
+    $('steam-recovery').hidden = kinds.length === 0 && !data.needsAsfReview;
+    const en = document.documentElement.lang === 'en';
+    const labels = en ? { GameTime: 'Playtime', Scheduler: 'Scheduler', Achievements: 'Achievements' }
+      : { GameTime: 'Игровое время', Scheduler: 'Планировщик', Achievements: 'Достижения' };
+    const messages = [];
+    if (kinds.length) messages.push((en ? 'Verified SAM processes: ' : 'Проверенные процессы SAM: ') +
+      kinds.length + ' · ' + [...new Set(kinds.map(kind => labels[kind] || kind))].join(', '));
+    if (data.needsAsfReview) messages.push(en ? 'An ASF switch was interrupted. Check ASF diagnostics.'
+      : 'Предыдущее переключение ASF прервано. Проверьте диагностику ASF.');
+    $('steam-recovery-status').textContent = messages.join(' ');
+    $('steam-recovery-stop').hidden = kinds.length === 0;
+    $('steam-recovery-stop').dataset.account = data.account;
+  }
+  $('steam-recovery-stop').addEventListener('click', event =>
+    send('steamRecoveryStop', { account: event.currentTarget.dataset.account }));
 
   function gameTimeElapsed(session) {
     return ((session.elapsedMs || 0) + (session.status === 'Running'
@@ -3369,6 +3391,7 @@
         case 'gameTimeSessionUpdate': applyGameTimeSessions(d, true); break;
         case 'gameTimeSummary': applyGameTimeSummary(d); break;
         case 'gameTimeBatchProgress': applyGameTimeBatchProgress(d); break;
+        case 'steamRecovery': applySteamRecovery(d); break;
         case 'gameTimeBatchResult': renderGameTimeBatchResult(d.result); break;
         case 'asfSnapshot': {
           if (asfBusy || d.revision < asfRevision || d.key !== (state.shell.steamId || '')) break;

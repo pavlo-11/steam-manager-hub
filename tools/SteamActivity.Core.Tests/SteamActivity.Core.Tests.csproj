@@ -11,6 +11,7 @@
     <Compile Include="..\..\AsfIntegration.cs"><Link>AsfIntegration.cs</Link></Compile>
     <Compile Include="SamIntegrationTests.cs"/>
     <Compile Include="GameTimePreparationTests.cs"/>
+    <Compile Include="SessionManagerTests.cs"/>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

@@ -675,7 +675,12 @@ private void LogBulkActivity(string category, string message)
         private void OnWindowClosed(object sender, EventArgs e)
         {
             _isClosing = true;
+            _steamAccountLifetime.Cancel();
+            _steamAccountLifetime.Dispose();
             _gameProcessExitMonitor?.Stop();
+            _gameProcessTracked?.Dispose();
+            _gameProcessTracked = null;
+            if (_trackedGameIdentity != null) TryRemoveSteamProcessRecord(_trackedGameIdentity);
             try { SystemEvents.SessionEnding -= OnSystemSessionEnding; } catch { }
             CancelSteamOperations();
             try { StopActiveSchedulerAndSession(resetGameState: true); } catch { }
@@ -860,8 +865,11 @@ private void LogBulkActivity(string category, string message)
 
         private List<Process> GetActiveChildGameProcesses()
         {
+            var managedWorkers = new HashSet<Process>(_gameTimeSessions.Values
+                .Where(session => session.WorkerProcess != null).Select(session => session.WorkerProcess));
             _childGameProcesses.RemoveAll(process =>
             {
+                if (managedWorkers.Contains(process)) return false;
                 try
                 {
                     if (!process.HasExited) return false;
@@ -873,7 +881,11 @@ private void LogBulkActivity(string category, string message)
                 catch { }
                 return true;
             });
-            return _childGameProcesses;
+            return _childGameProcesses.Where(process =>
+            {
+                try { return !process.HasExited; }
+                catch (InvalidOperationException) { return false; }
+            }).ToList();
         }
 
         private void RestartApplicationWindow()
@@ -1428,7 +1440,7 @@ private void LogBulkActivity(string category, string message)
                         break;
 
                     case "resumeBulkQueue":
-                        HandleResumeBulkQueue();
+                        await HandleResumeBulkQueueAsync();
                         break;
 
                     case "stopBulkQueue":
@@ -1635,8 +1647,17 @@ private void LogBulkActivity(string category, string message)
                             await SendAsfSnapshotAsync();
                         break;
                     case "gameTimeLoad":
+                        if (_isHubWindow)
+                        {
+                            SendGameTimeState(sync: true);
+                            RefreshPreviousSteamProcesses();
+                        }
+                        break;
                     case "gameTimeSync":
                         if (_isHubWindow) SendGameTimeState(sync: true);
+                        break;
+                    case "steamRecoveryStop":
+                        if (_isHubWindow) await StopPreviousSteamProcessesAsync(GetString(msg, "account"));
                         break;
                     case "gameTimeStartBatch":
                         if (_isHubWindow) await StartGameTimeBatchAsync(ReadGameTimeBatch(msg));
@@ -2486,12 +2507,12 @@ private void LogBulkActivity(string category, string message)
             }
             if (_bulkQueue.Status == "paused" && _bulkQueue.Operation == operation && _bulkQueue.Remaining > 0)
             {
-                if (_activeAppId != 0 || _chainRunning || _isRunning || GetActiveChildGameProcesses().Count > 0)
+                if (_activeAppId != 0 || _chainRunning || _isRunning || GetActiveChildGameProcesses().Any(child => !_gameTimeSessions.Values.Any(game => ReferenceEquals(game.WorkerProcess, child))))
                 {
                     SendToast("warn", "Сначала остановите активную обработку и вернитесь в главное меню.");
                     return;
                 }
-                HandleResumeBulkQueue();
+                await HandleResumeBulkQueueAsync();
                 return;
             }
             if (_bulkQueue.Status == "running" || _bulkQueue.Status == "pausing") return;
@@ -2500,7 +2521,7 @@ private void LogBulkActivity(string category, string message)
                 SendToast("warn", "Сначала продолжите или остановите сохранённую очередь.");
                 return;
             }
-            if (_activeAppId != 0 || _chainRunning || _isRunning || GetActiveChildGameProcesses().Count > 0)
+            if (_activeAppId != 0 || _chainRunning || _isRunning || GetActiveChildGameProcesses().Any(child => !_gameTimeSessions.Values.Any(game => ReferenceEquals(game.WorkerProcess, child))))
             {
                 SendToast("warn", "Сначала остановите активную обработку и вернитесь в главное меню.");
                 return;
@@ -2514,6 +2535,7 @@ private void LogBulkActivity(string category, string message)
                 return;
             }
 
+            if (!await PreparePlannerSteamAsync()) return;
             _bulkQueue = new BulkQueueModel
             {
                 Operation = operation,
@@ -2691,9 +2713,10 @@ private void LogBulkActivity(string category, string message)
             SendBulkState();
         }
 
-        private void HandleResumeBulkQueue()
+        private async Task HandleResumeBulkQueueAsync()
         {
             if (_bulkQueue.Status != "paused") return;
+            if (!_bulkRunnerActive && !await PreparePlannerSteamAsync()) return;
             _bulkPauseRequested = false;
             _bulkQueue.Status = "running";
             _bulkQueue.WorkerStatus = "resuming";
@@ -3284,6 +3307,60 @@ private void LogBulkActivity(string category, string message)
             SendToast("success", "Задача добавлена в расписание.");
         }
 
+        private async Task<bool> PreparePlannerSteamAsync()
+        {
+            if (_plannerAdmission || _asfPageBusy || !HasCurrentAccountData) return false;
+            _plannerAdmission = true;
+            string account = _steamId.ToString(CultureInfo.InvariantCulture);
+            var token = _steamAccountLifetime.Token;
+            try
+            {
+                var workers = FindGameTimeWorkerProcesses(account);
+                if (SteamSessionPolicy.Evaluate(_gameTimeSessionCts != null || workers.Count > 0
+                    ? SteamActivityKind.GameTime : SteamActivityKind.None, SteamActivityKind.Scheduler) == SteamAdmission.ConfirmRelease)
+                {
+                    if (!ConfirmSteamSwitch()) return false;
+                    token.ThrowIfCancellationRequested();
+                    var owned = new HashSet<int>(_gameTimeSessions.Values.Where(item => item.WorkerProcess != null)
+                        .Select(item => item.WorkerProcess.Id));
+                    var release = _gameTimeSessionCts == null ? null : _gameTimeReleased?.Task;
+                    if (release != null) RequestGameTimeWorkerExit(GameTimeEndReason.CoordinatorStopped);
+                    var exits = await Task.WhenAll(workers.Where(item => !owned.Contains(item.Pid))
+                        .Select(process => WaitForSteamGameProcessExitAsync(account, process, token, signalOnly: true)));
+                    if (exits.Any(exited => !exited) || (release != null &&
+                        (await Task.WhenAny(release, Task.Delay(20000, token)) != release || !await release)))
+                        throw new SteamSessionReleaseException();
+                }
+                token.ThrowIfCancellationRequested();
+
+                Task<ActivityResult> Check(bool approved) => _asfIntegration.RunCoordinatedSamAsync(account,
+                    (_, ct) => { ct.ThrowIfCancellationRequested(); return Task.CompletedTask; }, approved, token);
+                var result = await Check(false);
+                if (result == ActivityResult.ConfirmationRequired)
+                {
+                    if (!ConfirmSteamSwitch()) return false;
+                    token.ThrowIfCancellationRequested();
+                    result = await Check(true);
+                }
+                token.ThrowIfCancellationRequested();
+                if (result != ActivityResult.Completed)
+                {
+                    SendToast("warn", AsfGameError(result));
+                    return false;
+                }
+                return account == AsfAccountKey && HasCurrentAccountData;
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { return false; }
+            catch (Exception ex)
+            {
+                App.LogError("PreparePlannerSteam", ex);
+                if (!_isClosing) SendToast("error", AsfPageText("Не удалось подготовить Steam для планировщика.",
+                    "Could not prepare Steam for the scheduler."));
+                return false;
+            }
+            finally { _plannerAdmission = false; }
+        }
+
         private async Task HandleStartChainAsync()
         {
             if (!HasCurrentAccountData)
@@ -3313,6 +3390,7 @@ private void LogBulkActivity(string category, string message)
                 return;
             }
 
+            if (!await PreparePlannerSteamAsync()) return;
             _chainRunning = true;
             _chainPaused = false;
             _chainFarmStopRequested = false;
@@ -3540,11 +3618,7 @@ private void LogBulkActivity(string category, string message)
         {
             if (!IsSteamClientRunning())
             {
-                _steamId = 0;
-                _steamConnected = false;
-                _persona = "Steam";
-                _personaAvatar = "";
-                _statusText = "Steam не запущен";
+                ClearDetectedSteamAccount("Steam не запущен");
                 return;
             }
 
@@ -3564,11 +3638,26 @@ private void LogBulkActivity(string category, string message)
                 }
             }
 
+            ClearDetectedSteamAccount("Steam запущен, аккаунт не обнаружен");
+        }
+
+        private void ClearDetectedSteamAccount(string message)
+        {
+            bool hadAccount = _steamId != 0;
+            if (hadAccount)
+            {
+                RequestGameTimeWorkerExit(GameTimeEndReason.SteamDisconnected);
+                InvalidateSteamAccountWork();
+                CancelSteamOperations();
+                if (_bulkRunnerActive) HandleStopBulkQueue();
+                _playtimeIndex.Clear();
+            }
             _steamId = 0;
             _steamConnected = false;
             _persona = "Steam";
             _personaAvatar = "";
-            _statusText = "Steam запущен, аккаунт не обнаружен";
+            _statusText = message;
+            if (hadAccount && _isHubWindow) SendGameTimeState();
         }
 
         private void SetSteamAccount(ulong steamId)
@@ -3578,6 +3667,7 @@ private void LogBulkActivity(string category, string message)
             {
                 if (_gameTimeSessions.Count != 0)
                     RequestGameTimeWorkerExit(steamId == 0 ? GameTimeEndReason.SteamDisconnected : GameTimeEndReason.AccountChanged);
+                InvalidateSteamAccountWork();
                 try { _steamProfileRequestCts?.Cancel(); } catch { }
                 try { _librarySyncCts?.Cancel(); } catch { }
                 try { _profileStatsCts?.Cancel(); } catch { }
@@ -3599,7 +3689,7 @@ private void LogBulkActivity(string category, string message)
                 _persona = "Аккаунт Steam";
             _statusText = "Steam подключён • " + _steamId;
             if (changed && _isHubWindow) SendProfileStats();
-            if (changed && _isHubWindow) SendGameTimeState();
+            if (changed && _isHubWindow) { SendGameTimeState(); RefreshPreviousSteamProcesses(); }
             if (changed || (string.IsNullOrWhiteSpace(_personaAvatar) && DateTime.UtcNow >= _nextProfileHeaderRetryUtc))
                 _ = LoadSteamProfileHeaderAsync(_steamId);
         }
@@ -3738,6 +3828,20 @@ private void LogBulkActivity(string category, string message)
             }
         }
 
+        private void InvalidateSteamAccountWork()
+        {
+            var previous = _steamAccountLifetime;
+            _steamAccountLifetime = new CancellationTokenSource();
+            previous.Cancel();
+            previous.Dispose();
+            _gameExitConsent = null;
+            _asfPageRevision++;
+            _activityView = null;
+            _gameTimeError = null;
+            _previousSteamProcesses.Clear();
+            _steamSwitchWait?.Cancel();
+        }
+
         private void CancelSteamOperations()
         {
             try { _steamProfileRequestCts?.Cancel(); } catch { }
@@ -3761,6 +3865,7 @@ private void LogBulkActivity(string category, string message)
             else
             {
                 RequestGameTimeWorkerExit(GameTimeEndReason.SteamDisconnected);
+                InvalidateSteamAccountWork();
                 _steamCallbackTimer.Stop();
                 DisposeSteamClient();
                 _steamId = 0;
@@ -3784,6 +3889,7 @@ private void LogBulkActivity(string category, string message)
         private void HandleSteamCallbackFailure(Exception ex)
         {
             RequestGameTimeWorkerExit(GameTimeEndReason.SteamDisconnected);
+            InvalidateSteamAccountWork();
             _steamCallbackTimer.Stop();
             if (_isClosing) return;
             CancelSteamOperations();
@@ -3883,6 +3989,11 @@ private void LogBulkActivity(string category, string message)
                 client = null;
                 RefreshSteamAccountStatus();
                 RegisterSteamGameProcess();
+                if (_trackedGameIdentity != null && _steamId == _trackedGameIdentity.Account)
+                {
+                    try { _steamProcessJournal.Record(_trackedGameIdentity); }
+                    catch (Exception ex) { App.LogError("SteamProcessJournalRecord", ex); }
+                }
 
                 _statsTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
                 _statsCallback = _steamClient.CreateAndRegisterCallback<UserStatsReceived>();
@@ -4003,6 +4114,7 @@ private void LogBulkActivity(string category, string message)
         private sealed class GameExitConsent
         {
             public string Ticket, Account, Action;
+            public object Playtime, Chain, Bulk;
             public HashSet<(int Pid, long Started)> Processes;
         }
         private GameExitConsent _gameExitConsent;
@@ -4092,19 +4204,27 @@ private void LogBulkActivity(string category, string message)
         {
             // Interactive achievement windows are separate processes. Once Steam tracks this PID,
             // releasing the pipe alone does not remove its game status.
-            if (_gameProcessTracked != null || _isHubWindow || _bulkWorkerMode ||
-                !string.IsNullOrWhiteSpace(_workerPlanPath)) return;
+            if (_gameProcessTracked != null || _isHubWindow) return;
             ulong account = ReadGameAccount();
             if (account == 0) return;
             using (var self = Process.GetCurrentProcess())
+            {
                 _gameProcessTracked = Sam.SteamActivity.SteamActivitySwitchSignal.TrackGameProcess(
                     account.ToString(CultureInfo.InvariantCulture), self.Id, self.StartTime.ToUniversalTime().Ticks);
+                _trackedGameIdentity = new SteamProcessIdentity
+                {
+                    Account = account, Pid = self.Id, StartedTicks = self.StartTime.ToUniversalTime().Ticks,
+                    Kind = _bulkWorkerMode || !string.IsNullOrEmpty(_workerPlanPath)
+                        ? SteamActivityKind.Scheduler : SteamActivityKind.Achievements
+                };
+            }
             _gameProcessExitMonitor = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
             _gameProcessExitMonitor.Tick += async (sender, args) =>
             {
                 if (_isClosing || !_gameProcessTracked.WaitOne(0)) return;
                 _gameProcessExitMonitor.Stop();
                 _drainingAsf = true;
+                _runCts?.Cancel();
                 var pending = _asfOperation;
                 if (pending != null)
                 {
@@ -4114,6 +4234,64 @@ private void LogBulkActivity(string category, string message)
                 if (!_isClosing) CloseWithoutPrompt();
             };
             _gameProcessExitMonitor.Start();
+        }
+
+        private void TryRemoveSteamProcessRecord(SteamProcessIdentity entry)
+        {
+            try { _steamProcessJournal.Remove(entry); }
+            catch (Exception ex) { App.LogError("SteamProcessJournalRemove", ex); }
+        }
+
+        private bool IsTrustedSteamProcessImage(SteamActivityKind kind, string path)
+        {
+            string expected = kind == SteamActivityKind.GameTime ? GameTimeWorkerPath :
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "SAM.exe");
+            return string.Equals(path, expected, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private async void RefreshPreviousSteamProcesses()
+        {
+            if (!_isHubWindow || !_webReady || _isClosing) return;
+            ulong account = _steamId;
+            var token = _steamAccountLifetime.Token;
+            try
+            {
+                string key = account.ToString(CultureInfo.InvariantCulture);
+                bool needsAsfReview = await _asfIntegration.HasInterruptedTransitionAsync(key, token);
+                if (_isClosing || token.IsCancellationRequested || account != _steamId) return;
+                var owned = new HashSet<int>(_childGameProcessAccounts.Keys.Select(x => x.Item1));
+                _previousSteamProcesses = account == 0 ? new List<SteamProcessIdentity>() :
+                    _steamProcessJournal.Recover(account, IsTrustedSteamProcessImage)
+                        .Where(entry => !owned.Contains(entry.Pid)).ToList();
+                PostJson(new { type = "steamRecovery", account = key, needsAsfReview,
+                    processes = _previousSteamProcesses.Select(entry => entry.Kind.ToString()).ToArray() });
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            catch (Exception ex) { App.LogError("SteamProcessRecovery", ex); }
+        }
+
+        private async Task StopPreviousSteamProcessesAsync(string key)
+        {
+            if (_steamRecoveryBusy || !_steamConnected || key != _steamId.ToString(CultureInfo.InvariantCulture)) return;
+            var approved = _previousSteamProcesses.ToArray();
+            var token = _steamAccountLifetime.Token;
+            if (approved.Length == 0) return;
+            _steamRecoveryBusy = true;
+            try
+            {
+                if (!ConfirmSteamSwitch() || token.IsCancellationRequested) return;
+                foreach (var entry in approved)
+                {
+                    if (token.IsCancellationRequested || entry.Account != _steamId) return;
+                    if (!SteamProcessJournal.IsLive(entry, IsTrustedSteamProcessImage)) continue;
+                    if (await WaitForSteamGameProcessExitAsync(key, (entry.Pid, entry.StartedTicks), token, signalOnly: true))
+                        TryRemoveSteamProcessRecord(entry);
+                    else
+                        SendToast("warn", AsfPageText("Не удалось подтвердить остановку процесса SAM.", "Could not confirm that the SAM process stopped."));
+                }
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            finally { _steamRecoveryBusy = false; RefreshPreviousSteamProcesses(); }
         }
 
 
@@ -4296,7 +4474,7 @@ private void LogBulkActivity(string category, string message)
             var accepted = new List<GameTimeSessionModel>();
             bool existing = _gameTimeSessionCts != null;
             bool validAccount = _steamConnected && _steamId != 0 && HasCurrentAccountData && batch.Account == AsfAccountKey;
-            bool busy = _asfPageBusy || (existing && (_gameTimeSessions.Count == 0 || _gameTimeSessionCts.IsCancellationRequested)) ||
+            bool busy = _asfPageBusy || _plannerAdmission || (existing && (_gameTimeSessions.Count == 0 || _gameTimeSessionCts.IsCancellationRequested)) ||
                 (!existing && ((_asfOperation != null && !_asfOperation.IsCompleted) ||
                     (validAccount && FindGameTimeWorkerProcesses(batch.Account).Count != 0)));
 
@@ -4347,7 +4525,7 @@ private void LogBulkActivity(string category, string message)
                     _gameTimePreparation = new GameTimePreparation(TimeSpan.FromSeconds(45));
                     _gameTimeReleased = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
                     _gameTimeDrained = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-                    _gameTimeSessionCts = CancellationTokenSource.CreateLinkedTokenSource(_asfLifetime.Token, _gameTimePreparation.TimeoutToken);
+                    _gameTimeSessionCts = CancellationTokenSource.CreateLinkedTokenSource(_asfLifetime.Token, _steamAccountLifetime.Token, _gameTimePreparation.TimeoutToken);
                     accepted[0].Status = GameTimeStatus.Preparing;
                 }
                 foreach (var session in accepted)
@@ -4387,89 +4565,72 @@ private void LogBulkActivity(string category, string message)
         {
             await Task.Yield();
             var token = lifetime.Token;
-            async Task RunPreparedAsync(CancellationToken readyToken)
+            async Task RunPreparedAsync(Func<CancellationToken, Task> verify, CancellationToken readyToken)
             {
+                if (verify != null) await verify(readyToken);
                 readyToken.ThrowIfCancellationRequested();
                 if (!_steamConnected || AsfAccountKey != account || !HasCurrentAccountData)
                     throw new InvalidOperationException(AsfPageText("Аккаунт Steam изменился.", "The Steam account changed."));
-                foreach (var session in _gameTimeSessions.Values)
-                    if (session.Status == GameTimeStatus.Preparing) session.Status = GameTimeStatus.Pending;
-                preparation.Complete(true);
-                CompleteGameTimeSessionState();
-                await _gameTimeDrained.Task;
+                if (FindSteamGameProcesses(account).Count != 0 || FindGameTimeWorkerProcesses(account).Count != 0)
+                    throw new InvalidOperationException(AsfPageText("Открылось другое игровое окно SAM.", "Another SAM game window opened."));
+                using (readyToken.Register(() =>
+                {
+                    if (!lifetime.IsCancellationRequested)
+                        Dispatcher.BeginInvoke(new Action(() =>
+                        {
+                            if (ReferenceEquals(_gameTimeSessionCts, lifetime))
+                                RequestGameTimeWorkerExit(GameTimeEndReason.CoordinatorStopped);
+                        }));
+                }))
+                {
+                    foreach (var session in _gameTimeSessions.Values)
+                        if (session.Status == GameTimeStatus.Preparing) session.Status = GameTimeStatus.Pending;
+                    preparation.Complete(true);
+                    CompleteGameTimeSessionState();
+                    await _gameTimeDrained.Task;
+                    if (_gameTimeReleaseFailed) throw new SteamSessionReleaseException();
+                }
             }
 
             try
             {
                 token.ThrowIfCancellationRequested();
-                bool switchApproved = false;
                 var currentSamProcesses = FindSteamGameProcesses(account);
-                if (currentSamProcesses.Count > 0)
+                var existing = _chainRunning || _bulkRunnerActive ? SteamActivityKind.Scheduler :
+                    currentSamProcesses.Count > 0 ? SteamActivityKind.Achievements : SteamActivityKind.None;
+                if (SteamSessionPolicy.Evaluate(existing, SteamActivityKind.GameTime) == SteamAdmission.ConfirmRelease)
                 {
                     if (!ConfirmGameTimeSwitch(preparation))
                     {
                         RequestGameTimeWorkerExit(GameTimeEndReason.SwitchDeclined);
                         return;
                     }
-                    switchApproved = true;
                     token.ThrowIfCancellationRequested();
+                    _chainCts?.Cancel();
+                    if (_bulkRunnerActive) HandleStopBulkQueue();
                     var releases = await Task.WhenAll(currentSamProcesses.Select(process =>
                         WaitForSteamGameProcessExitAsync(account, process, token)));
                     if (releases.Any(released => !released))
-                        throw new InvalidOperationException(AsfPageText("Не удалось подтвердить освобождение сессии SAM.", "Could not confirm release of the SAM session."));
+                        throw new SteamSessionReleaseException();
+                    while (_chainRunning || _bulkRunnerActive) await Task.Delay(150, token);
                 }
                 token.ThrowIfCancellationRequested();
-                using (_asfIntegration.OpenSession())
+                Task<ActivityResult> Run(bool consent) => _asfIntegration.RunCoordinatedSamAsync(account,
+                    (verify, ct) => Dispatcher.InvokeAsync(() => RunPreparedAsync(verify, ct)).Task.Unwrap(), consent, token);
+                var result = await Run(false);
+                token.ThrowIfCancellationRequested();
+                if (result == ActivityResult.ConfirmationRequired)
                 {
-                    var settings = _asfIntegration.Load();
-                    bool hasBinding = settings.Bindings.ContainsKey(account);
-                    using (var offline = hasBinding ? _asfIntegration.TryReserveOfflineAsf(settings) : null)
+                    if (!ConfirmGameTimeSwitch(preparation))
                     {
-                        var route = AsfIntegration.GameSteamRoute.Independent;
-                        if (hasBinding && offline == null)
-                        {
-                            string process = _asfIntegration.GetAsfProcessStatus();
-                            if (process == "ASF запущен из SAM" || process == "ASF уже запущен" || process == "Состояние процесса ASF неизвестно")
-                            {
-                                bool requiresHandoff = AsfIntegration.RequiresAsfHandoff(settings, account);
-                                bool? usingSteam = requiresHandoff ? (bool?)null :
-                                    await _asfIntegration.IsBotUsingSteamAsync(settings, account, token);
-                                route = AsfIntegration.ResolveGameSteamRoute(true, requiresHandoff, usingSteam);
-                            }
-                        }
-                        if (route == AsfIntegration.GameSteamRoute.HandoffUnknown)
-                            throw new InvalidOperationException(AsfPageText("Не удалось подтвердить освобождение Steam со стороны ASF.", "Could not confirm that ASF released Steam."));
-                        if (route == AsfIntegration.GameSteamRoute.Independent)
-                            await RunPreparedAsync(token);
-                        else
-                        {
-                            Func<Func<CancellationToken, Task>, CancellationToken, Task> run = async (verify, verifyToken) =>
-                            {
-                                await verify(verifyToken).ConfigureAwait(false);
-                                await Dispatcher.InvokeAsync(() => RunPreparedAsync(verifyToken)).Task.Unwrap().ConfigureAwait(false);
-                            };
-                            var coordinated = _asfIntegration.RunAuthorizedAsync(settings, account, run, false, token, allowStopAsf: false);
-                            _asfOperation = coordinated;
-                            var result = await coordinated;
-                            if (result == ActivityResult.ConfirmationRequired)
-                            {
-                                token.ThrowIfCancellationRequested();
-                                if (!switchApproved && !ConfirmGameTimeSwitch(preparation))
-                                {
-                                    RequestGameTimeWorkerExit(GameTimeEndReason.SwitchDeclined);
-                                    return;
-                                }
-                                token.ThrowIfCancellationRequested();
-                                coordinated = _asfIntegration.RunAuthorizedAsync(settings, account, run, true, token, allowStopAsf: true);
-                                _asfOperation = coordinated;
-                                result = await coordinated;
-                            }
-                            token.ThrowIfCancellationRequested();
-                            if (result != ActivityResult.Completed)
-                                throw new InvalidOperationException(AsfGameError(result));
-                        }
+                        RequestGameTimeWorkerExit(GameTimeEndReason.SwitchDeclined);
+                        return;
                     }
+                    token.ThrowIfCancellationRequested();
+                    result = await Run(true);
                 }
+                if (result != ActivityResult.Completed)
+                    throw new InvalidOperationException(AsfGameError(result));
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (Exception ex)
@@ -4899,12 +5060,14 @@ private void LogBulkActivity(string category, string message)
             }
             _asfPageBusy = true;
             long revision = ++_asfPageRevision;
+            CancellationTokenSource accountRequest = null;
             try
             {
                 if (command == "asfLoad" && _steamId == 0 && _steamClient == null &&
                     (_asfOperation == null || _asfOperation.IsCompleted) && IsSteamClientRunning())
                     InitializeSteamLibrarySession();
                 string key = AsfAccountKey;
+                accountRequest = CancellationTokenSource.CreateLinkedTokenSource(_asfLifetime.Token, _steamAccountLifetime.Token);
                 var saved = _asfIntegration.Load();
                 if (command == "asfLoad") saved = _asfIntegration.PrepareBundledFirstRun(saved);
                 string status = command == "asfLoad" ? "" : _asfIntegration.GetAsfProcessStatus();
@@ -4944,7 +5107,9 @@ private void LogBulkActivity(string category, string message)
                 }
                 else if (command == "asfControl")
                 {
-                    if (key != GetString(message, "account")) throw new InvalidOperationException();
+                    accountRequest.Token.ThrowIfCancellationRequested();
+                    if (!_steamConnected || key != _steamId.ToString(CultureInfo.InvariantCulture) ||
+                        key != GetString(message, "account")) throw new InvalidOperationException();
                     string action = GetString(message, "action");
                     bool startFarm = (action == "start" || action == "resume") && saved.Enabled &&
                         saved.Bindings.TryGetValue(key, out _);
@@ -4961,12 +5126,16 @@ private void LogBulkActivity(string category, string message)
                     _gameExitConsent = null;
                     bool consent = GetBool(message, "stopCurrentSam") && previousConsent != null &&
                         previousConsent.Account == key && previousConsent.Action == action &&
-                        previousConsent.Ticket == GetString(message, "switchTicket");
+                        previousConsent.Ticket == GetString(message, "switchTicket") &&
+                        (_gameTimeSessionCts == null || ReferenceEquals(previousConsent.Playtime, _gameTimeSessionCts)) &&
+                        (!_chainRunning || ReferenceEquals(previousConsent.Chain, _chainCts)) &&
+                        (!_bulkRunnerActive || ReferenceEquals(previousConsent.Bulk, _bulkQueue));
                     var allowed = consent ? previousConsent.Processes : new HashSet<(int Pid, long Started)>();
                     void RequestSwitchConfirmation(HashSet<(int Pid, long Started)> processes)
                     {
                         _gameExitConsent = new GameExitConsent { Ticket = Guid.NewGuid().ToString("N"),
-                            Account = key, Action = action, Processes = processes };
+                            Account = key, Action = action, Processes = processes,
+                            Playtime = _gameTimeSessionCts, Chain = _chainCts, Bulk = _bulkRunnerActive ? _bulkQueue : null };
                         PostJson(new { type = "asfPage", requestId, revision, data = new { needsSwitchConfirmation = true,
                             action, key, switchTicket = _gameExitConsent.Ticket, closeGameWindows = processes.Count(pid => !timeWorkers.Contains(pid)) } });
                     }
@@ -4994,6 +5163,13 @@ private void LogBulkActivity(string category, string message)
                             .ConfigureAwait(false);
                         return exits.All(exited => exited) ? null : "Game process release not confirmed.";
                     }
+                    if (startFarm && _plannerAdmission)
+                    {
+                        PostJson(new { type = "asfPage", requestId, revision, data = new { error = AsfPageText(
+                            "Планировщик готовит Steam-сессию. Повторите запуск после завершения проверки.",
+                            "The scheduler is preparing a Steam session. Retry after its check finishes.") } });
+                        return;
+                    }
                     if (startFarm)
                     {
                         _activityView = AsfIntegration.BuildActivity(key, new AsfIntegration.AuthPrompt(), true,
@@ -5012,9 +5188,9 @@ private void LogBulkActivity(string category, string message)
                         if (_gameTimeSessionCts != null) RequestGameTimeWorkerExit(GameTimeEndReason.CoordinatorStopped);
                         else release = null;
                         var exits = await Task.WhenAll(otherWorkers.Select(pid =>
-                            WaitForSteamGameProcessExitAsync(key, pid, _asfLifetime.Token, signalOnly: true)));
+                            WaitForSteamGameProcessExitAsync(key, pid, accountRequest.Token, signalOnly: true)));
                         bool released = release == null ||
-                            (await Task.WhenAny(release.Task, Task.Delay(20000, _asfLifetime.Token)) == release.Task && await release.Task);
+                            (await Task.WhenAny(release.Task, Task.Delay(20000, accountRequest.Token)) == release.Task && await release.Task);
                         if (!released || exits.Any(exited => !exited) || key != AsfAccountKey)
                             {
                             PostJson(new { type = "asfPage", requestId, revision, data = new { error = AsfPageText(
@@ -5024,18 +5200,26 @@ private void LogBulkActivity(string category, string message)
                         }
                         _gameTimeError = null;
                     }
-                    Task<string> controlTask = _asfIntegration.ControlAsync(key, action, switchingToFarm, _asfLifetime.Token,
-                        startFarm ? (Func<CancellationToken, Task<string>>)ReleaseGameProcesses : null);
                     if (switchingToFarm)
                     {
                         if (_bulkRunnerActive) HandleStopBulkQueue();
                         if (_chainRunning)
                         {
                             _chainFarmStopRequested = true;
-                            if (_chainPaused) HandlePauseChain(false);
+                            _chainCts?.Cancel();
+                        }
+                        var released = await Task.WhenAll(currentProcesses.Where(pid => !timeWorkers.Contains(pid))
+                            .Select(pid => WaitForSteamGameProcessExitAsync(key, pid, accountRequest.Token)));
+                        if (released.Any(exited => !exited))
+                        {
+                            PostJson(new { type = "asfPage", requestId, revision, data = new { error = AsfPageText(
+                                "Не удалось подтвердить остановку текущей операции SAM.",
+                                "Could not confirm that the current SAM operation stopped.") } });
+                            return;
                         }
                     }
-                    status = (await controlTask).Split('\n')[0];
+                    status = (await _asfIntegration.ControlAsync(key, action, switchingToFarm, accountRequest.Token,
+                        startFarm ? (Func<CancellationToken, Task<string>>)ReleaseGameProcesses : null)).Split('\n')[0];
                     if (needsConsent != null)
                     {
                         RequestSwitchConfirmation(needsConsent);
@@ -5048,7 +5232,7 @@ private void LogBulkActivity(string category, string message)
                     if (_activityView?.Account == key && _activityView.FarmWaitSince.HasValue &&
                         long.TryParse(GetString(message, "since"), out long since) && _activityView.FarmWaitSince == since)
                     {
-                        status = (await _asfIntegration.ControlAsync(key, "stop", _asfLifetime.Token)).Split('\n')[0];
+                        status = (await _asfIntegration.ControlAsync(key, "stop", accountRequest.Token)).Split('\n')[0];
                         if (status == "Команда подтверждена.")
                         {
                             status = AsfPageText("Ожидание отменено. Бот ASF остановлен.", "Wait cancelled. The ASF bot has stopped.");
@@ -5073,7 +5257,7 @@ private void LogBulkActivity(string category, string message)
                     App.LogSteamDiagnostic(0, "asf-create-bot-payload loginPresent=" + !string.IsNullOrWhiteSpace(steamLogin) +
                         " passwordPresent=" + !string.IsNullOrEmpty(steamPassword));
                     status = await _asfIntegration.CreateBotAsync(saved, key, GetString(message, "bot"),
-                        steamLogin, steamPassword, _asfLifetime.Token);
+                        steamLogin, steamPassword, accountRequest.Token);
                     saved = _asfIntegration.Load();
                 }
                 else if (command == "asfBotInput")
@@ -5085,17 +5269,23 @@ private void LogBulkActivity(string category, string message)
                     int type = 0;
                     int.TryParse(GetString(message, "inputType"), NumberStyles.Integer, CultureInfo.InvariantCulture, out type);
                     status = await _asfIntegration.SubmitBotInputAsync(saved, inputBot, type,
-                        GetString(message, "value"), _asfLifetime.Token);
+                        GetString(message, "value"), accountRequest.Token);
                 }
                 else if (command == "asfStartProcess")
                 {
                     status = _asfIntegration.QueueLaunch(saved, _asfLifetime.Token);
                 }
                 else if (command == "asfStopProcess")
-                    status = await _asfIntegration.StopAsfProcessAsync(saved, _asfLifetime.Token);
+                    status = await _asfIntegration.StopAsfProcessAsync(saved, accountRequest.Token);
+                accountRequest.Token.ThrowIfCancellationRequested();
                 saved.Bindings.TryGetValue(key, out string binding);
                 PostJson(new { type = "asfPage", requestId, revision, data = new { key, saved.Enabled, saved.Address, saved.ExecutablePath,
                     saved.LeaveRunningOnSamClose, bot = binding ?? "", status } });
+            }
+            catch (OperationCanceledException) when (accountRequest?.IsCancellationRequested == true)
+            {
+                PostJson(new { type = "asfPage", requestId, revision, data = new { error = AsfPageText(
+                    "Аккаунт Steam изменился. Команда отменена.", "The Steam account changed. The command was cancelled.") } });
             }
             catch (Exception ex)
             {
@@ -5118,6 +5308,7 @@ private void LogBulkActivity(string category, string message)
             }
             finally
             {
+                accountRequest?.Dispose();
                 _asfPageBusy = false;
                 if (command == "asfControl" && !_isClosing)
                 {
@@ -5136,6 +5327,12 @@ private void LogBulkActivity(string category, string message)
         private string AsfPageText(string russian, string english) =>
             string.Equals(_settings.Language, "english", StringComparison.OrdinalIgnoreCase) ? english : russian;
 
+        private readonly SteamProcessJournal _steamProcessJournal = new SteamProcessJournal(App.AppLocalDir);
+        private SteamProcessIdentity _trackedGameIdentity;
+        private List<SteamProcessIdentity> _previousSteamProcesses = new List<SteamProcessIdentity>();
+        private bool _steamRecoveryBusy;
+        private CancellationTokenSource _steamAccountLifetime = new CancellationTokenSource();
+        private bool _plannerAdmission;
         private bool _gameScope;
         private bool _gameDisposalFailed;
         private CancellationToken _gameToken;
@@ -5176,7 +5373,7 @@ private void LogBulkActivity(string category, string message)
             if (_bulkWorkerMode || !string.IsNullOrWhiteSpace(_workerPlanPath)) return true;
 
             App.LogSteamDiagnostic(appId, "open-game-route-live-stats");
-            bool opened = await RunGameOperationAsync(() => Task.FromResult(true));
+            bool opened = await RunGameOperationAsync(() => Task.FromResult(true), interactiveConsent: false);
             if (!opened && !_isClosing && _activeAppId == appId)
             {
                 _statusText = $"AppID {appId} • {_activeGameName} • Статистика Steam недоступна. Нажмите «Steam ↻», чтобы повторить запрос.";
@@ -5187,124 +5384,62 @@ private void LogBulkActivity(string category, string message)
             return opened;
         }
 
-        private async Task<bool> RunGameOperationAsync(Func<Task<bool>> operation)
+        private async Task<bool> RunGameOperationAsync(Func<Task<bool>> operation, bool interactiveConsent = true)
         {
             if (_isHubWindow || _activeAppId == 0 || _openingGame || _isClosing || _drainingAsf) return false;
             _openingGame = true;
             bool result = false;
             try
             {
-                ulong accountForConflict = ReadGameAccount();
-                if (accountForConflict > 0)
+                ulong account = ReadGameAccount();
+                if (account == 0) return false;
+                string accountKey = account.ToString(CultureInfo.InvariantCulture);
+                using (var lifetime = CancellationTokenSource.CreateLinkedTokenSource(_asfLifetime.Token,
+                    _steamId == 0 ? CancellationToken.None : _steamAccountLifetime.Token))
                 {
-                    string accountKeyForConflict = accountForConflict.ToString(CultureInfo.InvariantCulture);
-                    var timeWorkers = FindGameTimeWorkerProcesses(accountKeyForConflict);
-                    if (timeWorkers.Count > 0)
+                    bool mayPrompt = interactiveConsent && !_bulkWorkerMode && string.IsNullOrEmpty(_workerPlanPath);
+                    var workers = FindGameTimeWorkerProcesses(accountKey);
+                    if (SteamSessionPolicy.Evaluate(workers.Count == 0 ? SteamActivityKind.None : SteamActivityKind.GameTime,
+                        mayPrompt ? SteamActivityKind.Achievements : SteamActivityKind.Scheduler) == SteamAdmission.ConfirmRelease)
                     {
-                        if (!ConfirmSteamSwitch()) return false;
-                        var releases = await Task.WhenAll(timeWorkers.Select(process =>
-                            WaitForSteamGameProcessExitAsync(accountKeyForConflict, process, _asfLifetime.Token)));
-                        if (releases.Any(released => !released))
-                        {
-                            SendToast("error", "Не удалось подтвердить освобождение сессии игрового времени.");
-                            return false;
-                        }
+                        if (!mayPrompt || !ConfirmSteamSwitch()) return false;
+                        var exits = await Task.WhenAll(workers.Select(process =>
+                            WaitForSteamGameProcessExitAsync(accountKey, process, lifetime.Token, signalOnly: true)));
+                        if (exits.Any(exited => !exited)) throw new SteamSessionReleaseException();
                     }
-                }
-                using (_asfIntegration.OpenSession())
-                {
-                    var settings = _asfIntegration.Load();
-                    ulong account = ReadGameAccount();
-                    if (account == 0) throw new InvalidOperationException("Steam account unavailable.");
-                    string accountKey = account.ToString(CultureInfo.InvariantCulture);
 
-                    using (var offlineAsf = settings.Bindings.ContainsKey(accountKey)
-                        ? _asfIntegration.TryReserveOfflineAsf(settings) : null)
-                    {
-                        if (offlineAsf != null)
-                        {
-                            _asfOperation = RunWithoutAsfAsync(account);
-                        }
-                        else
-                        {
-                            var route = AsfIntegration.GameSteamRoute.Independent;
-                            if (settings.Bindings.ContainsKey(accountKey))
+                    Task<ActivityResult> Run(bool approved, CancellationToken token) =>
+                        _asfIntegration.RunCoordinatedSamAsync(accountKey, (verify, operationToken) =>
+                            Dispatcher.InvokeAsync(async () =>
                             {
-                                string processStatus = _asfIntegration.GetAsfProcessStatus();
-                                bool processRunning = processStatus == "ASF запущен из SAM" || processStatus == "ASF уже запущен" ||
-                                    processStatus == "Состояние процесса ASF неизвестно";
-                                if (processRunning)
-                                {
-                                    bool? botUsingSteam = AsfIntegration.RequiresAsfHandoff(settings, accountKey)
-                                        ? (bool?)null
-                                        : await _asfIntegration.IsBotUsingSteamAsync(settings, accountKey, _asfLifetime.Token).ConfigureAwait(true);
-                                    route = AsfIntegration.ResolveGameSteamRoute(true,
-                                        AsfIntegration.RequiresAsfHandoff(settings, accountKey), botUsingSteam);
-                                }
-                            }
+                                if (account != ReadGameAccount() || FindGameTimeWorkerProcesses(accountKey).Count != 0)
+                                    throw new SteamSessionReleaseException();
+                                result = await RunGameClientAsync(account, verify, operationToken, operation);
+                            }).Task.Unwrap(), approved, token);
 
-                            if (route == AsfIntegration.GameSteamRoute.HandoffUnknown)
-                            {
-                                bool english = string.Equals(_settings.Language, "english", StringComparison.OrdinalIgnoreCase);
-                                SendToast("warn", english
-                                    ? "ASF is running, but its Steam state could not be confirmed. Check IPC before requesting achievement statistics."
-                                    : "ASF запущен, но состояние его Steam-сессии не подтверждено. Проверьте IPC перед запросом статистики достижений.");
-                                return false;
-                            }
-
-                            if (route == AsfIntegration.GameSteamRoute.Independent)
-                            {
-                                _asfOperation = RunWithoutAsfAsync(account);
-                            }
-                            else
-                            {
-                                Task<Sam.SteamActivity.ActivityResult> RunGuarded(bool consent, CancellationToken lifetime) =>
-                                    _asfIntegration.RunAuthorizedAsync(settings, accountKey,
-                                        async (verify, token) => await Dispatcher.InvokeAsync(async () =>
-                                        {
-                                            result = await RunGameClientAsync(account, verify, token, operation);
-                                        }).Task.Unwrap().ConfigureAwait(false), consent, lifetime, allowStopAsf: consent);
-
-                                _asfOperation = RunGuarded(false, _asfLifetime.Token);
-                                if (await _asfOperation == Sam.SteamActivity.ActivityResult.ConfirmationRequired)
-                                {
-                                    if (!ConfirmSteamSwitch()) return false;
-                                    using (var wait = CancellationTokenSource.CreateLinkedTokenSource(_asfLifetime.Token))
-                                    {
-                                        _steamSwitchWait = wait;
-                                        _canCancelSteamSwitch = true;
-                                        _activityView = AsfIntegration.BuildActivity(accountKey, new AsfIntegration.AuthPrompt(),
-                                            true, _steamConnected, null, false, "toSam", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), null);
-                                        PostActivity(_activityView);
-                                        try
-                                        {
-                                            _asfOperation = RunGuarded(true, wait.Token);
-                                            await _asfOperation;
-                                        }
-                                        catch (OperationCanceledException) when (wait.IsCancellationRequested)
-                                        {
-                                            if (!_isClosing)
-                                            {
-                                                SendToast("info", AsfPageText("Переключение на SAM отменено.", "The switch to SAM was cancelled."));
-                                                PostActivity(new AsfIntegration.ActivityView { Account = accountKey, Kind = "checking",
-                                                    Observed = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
-                                            }
-                                            return false;
-                                        }
-                                        finally
-                                        {
-                                            _canCancelSteamSwitch = false;
-                                            _steamSwitchWait = null;
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    _asfOperation = Run(false, lifetime.Token);
                     var status = await _asfOperation;
-                    if (status != Sam.SteamActivity.ActivityResult.Completed)
+                    if (status == ActivityResult.ConfirmationRequired)
+                    {
+                        if (!mayPrompt || !ConfirmSteamSwitch()) return false;
+                        using (var wait = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token))
+                        {
+                            _steamSwitchWait = wait;
+                            _canCancelSteamSwitch = true;
+                            PostActivity(AsfIntegration.BuildActivity(accountKey, new AsfIntegration.AuthPrompt(),
+                                true, _steamConnected, null, false, "toSam", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), null));
+                            try
+                            {
+                                _asfOperation = Run(true, wait.Token);
+                                status = await _asfOperation;
+                            }
+                            catch (OperationCanceledException) when (wait.IsCancellationRequested) { return false; }
+                            finally { _canCancelSteamSwitch = false; _steamSwitchWait = null; }
+                        }
+                    }
+                    if (status != ActivityResult.Completed && interactiveConsent)
                         SendToast("error", AsfGameError(status));
-                    return status == Sam.SteamActivity.ActivityResult.Completed && result;
+                    return status == ActivityResult.Completed && result;
                 }
             }
             catch (Exception ex)
@@ -5326,13 +5461,6 @@ private void LogBulkActivity(string category, string message)
                 _openingGame = false;
             }
 
-            async Task<Sam.SteamActivity.ActivityResult> RunWithoutAsfAsync(ulong account)
-            {
-                await Task.Yield();
-                if (account != ReadGameAccount()) return Sam.SteamActivity.ActivityResult.Unbound;
-                result = await RunGameClientAsync(account, null, _asfLifetime.Token, operation);
-                return Sam.SteamActivity.ActivityResult.Completed;
-            }
         }
 
         private bool ConfirmSteamSwitch()
@@ -5418,8 +5546,8 @@ private void LogBulkActivity(string category, string message)
                 case Sam.SteamActivity.ActivityResult.StopFailed:
                     return english ? "ASF rejected the stop command." : "ASF отклонил команду остановки. Операция SAM не началась.";
                 case Sam.SteamActivity.ActivityResult.RecoveryRequired:
-                    return english ? "ASF recovery required. Check the transition journal and bot before retrying." :
-                        "Требуется восстановление ASF. Проверьте журнал переходов и состояние бота.";
+                    return english ? "A Steam session was interrupted. Check recovery and ASF diagnostics before retrying." :
+                        "Сессия Steam была прервана. Проверьте восстановление и диагностику ASF перед повтором.";
                 case Sam.SteamActivity.ActivityResult.Completed:
                     return english ? "The Steam session did not open." : "Сессия Steam не открылась.";
                 default:

@@ -63,6 +63,27 @@ namespace Sam.SteamActivity
         public Task<ActivityResult> ReconcileAsync(string key, CancellationToken token) =>
             RunTransitionAsync(key, null, token);
 
+        // Local contexts share the very same account reservation as the ASF transition.
+        // Confirmation and release of the previous context happen before acquiring it.
+        public static async Task<ActivityResult> RunIndependentAsync(string key,
+            Func<CancellationToken, Task> operation, CancellationToken token)
+        {
+            ISteamSessionReservation reservation;
+            using (var wait = CancellationTokenSource.CreateLinkedTokenSource(token))
+            {
+                wait.CancelAfter(TimeSpan.FromSeconds(1));
+                try { reservation = await new WindowsReservationProvider().AcquireAsync(key, wait.Token).ConfigureAwait(false); }
+                catch (OperationCanceledException) when (!token.IsCancellationRequested) { return ActivityResult.Busy; }
+            }
+            using (reservation)
+            {
+                token.ThrowIfCancellationRequested();
+                if (reservation.WasAbandoned) return ActivityResult.RecoveryRequired;
+                await operation(token).ConfigureAwait(false);
+                return ActivityResult.Completed;
+            }
+        }
+
         public Task<ActivityResult> RunSamAuthorizedAsync(string key,
             Func<Func<CancellationToken, Task>, CancellationToken, Task> operation, CancellationToken token)
             => RunSamAuthorizedAsync(key, operation, false, token);

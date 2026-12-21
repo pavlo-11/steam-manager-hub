@@ -1041,6 +1041,34 @@ namespace SamModernScheduler1111
             Func<Func<CancellationToken, Task>, CancellationToken, Task> operation, bool leaveAsfStopped, CancellationToken token, bool allowStopAsf = true) =>
             WithCoordinatorAsync(settings, coordinator => coordinator.RunSamAuthorizedAsync(key, operation, leaveAsfStopped, token, allowStopAsf), token);
 
+        internal async Task<ActivityResult> RunCoordinatedSamAsync(string key,
+            Func<Func<CancellationToken, Task>, CancellationToken, Task> operation, bool consent, CancellationToken token)
+        {
+            using (OpenSession())
+            {
+                var settings = Load();
+                bool bound = settings.Bindings.ContainsKey(key);
+                using (var offline = bound ? TryReserveOfflineAsf(settings) : null)
+                {
+                    if (bound && offline == null)
+                    {
+                        string process = GetAsfProcessStatus();
+                        if (process == "ASF запущен из SAM" || process == "ASF уже запущен" || process == "Состояние процесса ASF неизвестно")
+                        {
+                            bool handoff = RequiresAsfHandoff(settings, key);
+                            bool? usingSteam = handoff ? (bool?)null :
+                                await IsBotUsingSteamAsync(settings, key, token);
+                            var route = ResolveGameSteamRoute(true, handoff, usingSteam);
+                            if (route == GameSteamRoute.HandoffUnknown) return ActivityResult.Unknown;
+                            if (route != GameSteamRoute.Independent)
+                                return await RunAuthorizedAsync(settings, key, operation, consent, token, allowStopAsf: consent);
+                        }
+                    }
+                    return await SteamActivityCoordinator.RunIndependentAsync(key, ct => operation(null, ct), token);
+                }
+            }
+        }
+
         internal Action<string> SetupDiagnostic { get; set; }
         private void TraceSetup(string stage) => SetupDiagnostic?.Invoke(stage);
 
@@ -1292,6 +1320,19 @@ namespace SamModernScheduler1111
                     ? new DateTimeOffset(record.StartedUtc).ToUnixTimeMilliseconds() : (long?)null;
             }
             catch (InvalidDataException) { return null; }
+        }
+
+        internal async Task<bool> HasInterruptedTransitionAsync(string account, CancellationToken token)
+        {
+            if (string.IsNullOrEmpty(account) || account == "0") return false;
+            var journal = new FileTransitionJournal(Path.Combine(root, "asf-transitions"));
+            if (journal.IsBusy(account)) return false;
+            try
+            {
+                var record = await journal.ReadAsync(account, token).ConfigureAwait(false);
+                return record != null && record.Stage != "Completed" && record.RecoveryState != "Reconciled";
+            }
+            catch (InvalidDataException) { return true; }
         }
 
         private AuthPrompt UpdateAuthPrompt(Settings settings, string bot, BotSnapshot snapshot, int acceptedType = 0)

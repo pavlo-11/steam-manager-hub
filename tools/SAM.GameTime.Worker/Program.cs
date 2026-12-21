@@ -43,6 +43,9 @@ namespace Sam.GameTime.Worker
             Client client = null;
             EventWaitHandle processExit = null;
             EventWaitHandle timeMarker = null;
+            SteamProcessIdentity identity = null;
+            var journal = new SteamProcessJournal(Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SamModernScheduler"));
             string reason = "initialization-failed";
             bool ready = false;
             int exitCode = 0;
@@ -83,6 +86,10 @@ namespace Sam.GameTime.Worker
                         account.ToString(CultureInfo.InvariantCulture), self.Id, self.StartTime.ToUniversalTime().Ticks);
                     timeMarker = Sam.SteamActivity.SteamActivitySwitchSignal.TrackGameTimeProcess(
                         account.ToString(CultureInfo.InvariantCulture), self.Id, self.StartTime.ToUniversalTime().Ticks);
+                    identity = new SteamProcessIdentity { Account = account, Pid = self.Id,
+                        StartedTicks = self.StartTime.ToUniversalTime().Ticks, Kind = SteamActivityKind.GameTime };
+                    try { journal.Record(identity); }
+                    catch (Exception ex) { WriteGameTimeWorkerLog(appId, "journal-record-error type=" + ex.GetType().Name); }
                 }
                 using (var readyEvent = EventWaitHandle.OpenExisting("Local\\SamGameTimeReady_" + readyId))
                     readyEvent.Set();
@@ -150,6 +157,11 @@ namespace Sam.GameTime.Worker
                 }
                 Environment.SetEnvironmentVariable("SteamAppId", priorApp, EnvironmentVariableTarget.Process);
                 Environment.SetEnvironmentVariable("SteamGameId", priorGame, EnvironmentVariableTarget.Process);
+                if (identity != null)
+                {
+                    try { journal.Remove(identity); }
+                    catch (Exception ex) { WriteGameTimeWorkerLog(appId, "journal-cleanup-error type=" + ex.GetType().Name); }
+                }
             }
             return exitCode;
         }
