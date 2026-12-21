@@ -11,6 +11,46 @@ namespace Sam.SteamActivity.Tests
     {
         private static void GameTimePreparationTests()
         {
+            Run("game-time limit channel works from another process", () =>
+            {
+                string id = Guid.NewGuid().ToString("N");
+                using (var sender = GameTimeControlChannel.Create(id))
+                using (var self = Process.GetCurrentProcess())
+                {
+                    int revision = sender.Publish(86400, true);
+                    using (var child = Process.Start(new ProcessStartInfo(self.MainModule.FileName, "playtime-limit " + id)
+                        { UseShellExecute = false, CreateNoWindow = true }))
+                    {
+                        if (!child.WaitForExit(3000))
+                        {
+                            child.Kill();
+                            throw new TimeoutException("Test worker did not exit.");
+                        }
+                        Assert(child.ExitCode == 0 && sender.IsAcknowledged(revision), "child process did not confirm the duration");
+                    }
+                }
+            });
+            Run("game-time worker acknowledges edited limits and ignores withdrawn changes", () =>
+            {
+                string id = Guid.NewGuid().ToString("N");
+                using (var sender = GameTimeControlChannel.Create(id))
+                using (var worker = GameTimeControlChannel.Open(id))
+                {
+                    int seconds = 0;
+                    bool target = false;
+                    int first = sender.Publish(43200, false);
+                    Assert(!sender.IsAcknowledged(first), "update was accepted before worker read it");
+                    Assert(worker.Consume(ref seconds, ref target) && seconds == 43200 && !target, "12h initial limit changed");
+                    Assert(sender.IsAcknowledged(first), "worker did not acknowledge the initial limit");
+                    int update = sender.Publish(86400, true);
+                    Assert(worker.Consume(ref seconds, ref target) && target && seconds == 86400, "edited goal did not reach worker");
+                    Assert(sender.IsAcknowledged(update, withdraw: true), "withdrawing an accepted command lost its confirmation");
+                    int timedOut = sender.Publish(1800, false);
+                    Assert(!sender.IsAcknowledged(timedOut, withdraw: true), "withdrawn command was acknowledged");
+                    Assert(!worker.Consume(ref seconds, ref target) && seconds == 86400 && target, "timed-out update was applied");
+                    Throws<ArgumentOutOfRangeException>(() => sender.Publish(0, true));
+                }
+            });
             Run("game-time index preserves zero, ignores duplicate gaps and replaces old account data", () =>
             {
                 var index = new Dictionary<uint, int?> { [9000] = 123 };

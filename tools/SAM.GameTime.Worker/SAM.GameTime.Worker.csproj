@@ -5,7 +5,8 @@
     <PlatformTarget>x86</PlatformTarget>
     <LangVersion>7.3</LangVersion>
     <AssemblyName>SAM.GameTime.Worker</AssemblyName>
-    <Version>1.0.0-beta.8</Version>
+    <Version>1.0.0-beta.9</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="SAM.API"><HintPath>..\..\vendor\SAM.API.dll</HintPath></Reference>

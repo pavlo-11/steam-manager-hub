@@ -27,6 +27,15 @@ namespace Sam.SteamActivity.Tests
 
         static int Child(string[] args)
         {
+            if (args[0] == "playtime-limit")
+            {
+                using (var worker = GameTimeControlChannel.Open(args[1]))
+                {
+                    int seconds = 0;
+                    bool target = false;
+                    return worker.Consume(ref seconds, ref target) && target && seconds == 86400 ? 0 : 5;
+                }
+            }
             if (args[0].StartsWith("journal-", StringComparison.Ordinal))
             {
                 var stage = args[0].Substring("journal-".Length);

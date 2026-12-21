@@ -538,12 +538,14 @@
 								<div><h1 data-i18n="gameTimeTitle">Игровое время</h1><p id="gametime-account-status" class="muted" data-i18n="gameTimeWaitingSteam">Проверяем Steam…</p></div>
 								<div class="gametime-toolbar-actions">
 									<button class="btn-outline" id="gametime-add" type="button" data-i18n="gameTimeAdd">Добавить игры</button>
+									<button class="btn-outline" id="gametime-tray" type="button" data-i18n="gameTimeTray">Свернуть в трей</button>
 									<button class="btn-danger" id="gametime-stop-all" type="button" disabled data-i18n="gameTimeStopAll">Остановить все</button>
 								</div>
 							</div>
 							<div class="gametime-summary">
 								<div><small data-i18n="gameTimeActiveCount">Активные игры</small><strong id="gametime-active-count">0</strong></div>
-								<div><small data-i18n="gameTimeOverallElapsed">Общее время сессии</small><strong id="gametime-overall-elapsed">00:00:00</strong></div>
+								<div><small data-i18n="gameTimeQueuedCount">В очереди</small><strong id="gametime-queued-count">0</strong></div>
+								<div><small data-i18n="gameTimeGroupTime">Время группы</small><strong id="gametime-overall-elapsed">00:00:00</strong><small><span data-i18n="gameTimeSumTime">Сумма по играм</span> <b id="gametime-sum-elapsed">00:00:00</b></small></div>
 								<div><small data-i18n="gameTimeCompletedCount">Завершено за запуск</small><strong id="gametime-completed-count">0</strong></div>
 							</div>
 						</header>
@@ -553,6 +555,15 @@
 								<button id="steam-recovery-stop" class="btn-outline" type="button" data-i18n="steamRecoveryStop">Завершить обнаруженные сессии SAM</button>
 							</div>
 							<div class="gametime-section-head"><h2 id="gametime-active-title" data-i18n="gameTimeSessions">Игровые сессии</h2><span id="gametime-active-badge" class="badge" hidden></span></div>
+							<div class="gametime-session-tools">
+								<input id="gametime-active-search" class="text-input" type="search" data-i18n-placeholder="gameTimeSearch" placeholder="Название или AppID" />
+								<select id="gametime-active-sort" class="text-input">
+									<option value="order" data-i18n="gameTimeSortOrder">По порядку запуска</option>
+									<option value="remaining" data-i18n="gameTimeSortRemaining">По оставшемуся времени</option>
+									<option value="elapsed" data-i18n="gameTimeSortElapsed">По времени сессии</option>
+								</select>
+								<button id="gametime-stop-selected" class="btn-outline" type="button" disabled data-i18n="gameTimeStopSelected">Остановить выбранные</button>
+							</div>
 							<div id="gametime-sessions" class="gametime-sessions"></div>
 							<p id="gametime-empty" class="gametime-empty" data-i18n="gameTimeEmpty">Нет активных сессий. Добавьте игры, чтобы начать.</p>
 							<div id="gametime-results" class="gametime-results" aria-live="polite" hidden></div>
@@ -759,6 +770,13 @@
 					<select id="gametime-sort" class="text-input" aria-label="Sort games"><option value="name" data-i18n="gameTimeSortName">По названию</option><option value="playtime" data-i18n="gameTimeSortPlaytime">По игровому времени</option></select>
 				</div>
 				<div class="gametime-selection-count"><span data-i18n="gameTimeSelected">Выбрано:</span> <strong id="gametime-selected-count">0</strong></div>
+				<div class="gametime-preset-tools">
+					<select id="gametime-preset-select" class="text-input" aria-label="Preset"></select>
+					<button id="gametime-preset-load" class="btn-outline" type="button" data-i18n="gameTimePresetLoad">Выбрать набор</button>
+					<button id="gametime-preset-delete" class="btn-outline" type="button" data-i18n="gameTimePresetDelete">Удалить набор</button>
+					<input id="gametime-preset-name" class="text-input" maxlength="64" data-i18n-placeholder="gameTimePresetName" placeholder="Название набора" />
+					<button id="gametime-preset-save" class="btn-outline" type="button" data-i18n="gameTimePresetSave">Сохранить набор</button>
+				</div>
 				<div id="gametime-picker" class="gametime-picker"></div>
 				<p id="gametime-picker-hint" class="gametime-note" hidden data-i18n="gameTimePickerHint">Показана часть списка. Используйте поиск, чтобы найти игру.</p>
 				<p id="gametime-no-games" class="muted" hidden data-i18n="gameTimeNoGames">Нет доступных игр в библиотеке.</p>
@@ -774,6 +792,8 @@
 						<button class="btn-outline selected" type="button" data-game-time-duration="3600" data-i18n="gameTimeShort1Hour">1ч</button>
 						<button class="btn-outline" type="button" data-game-time-duration="10800" data-i18n="gameTimeShort3Hours">3ч</button>
 						<button class="btn-outline" type="button" data-game-time-duration="28800" data-i18n="gameTimeShort8Hours">8ч</button>
+						<button class="btn-outline" type="button" data-game-time-duration="43200" data-i18n="gameTimeShort12Hours">12ч</button>
+						<button class="btn-outline" type="button" data-game-time-duration="86400" data-i18n="gameTimeShort24Hours">24ч</button>
 						<button class="btn-outline" type="button" data-game-time-duration="custom" data-i18n="gameTimeCustom">Своё время</button>
 						<button class="btn-outline" type="button" data-game-time-duration="0" data-i18n="gameTimeUnlimited">Без ограничений</button>
 						</div>
@@ -785,6 +805,17 @@
 				<div class="gametime-dialog-actions"><button class="btn-outline" id="gametime-dialog-cancel" type="button" data-i18n="modalCancel">Отмена</button><button class="btn-success" id="gametime-start" type="button" disabled data-i18n="gameTimeStartSelected">Запустить выбранные</button></div>
 			</div>
 		</div>
+		<dialog id="gametime-edit-dialog" class="modal-card gametime-edit-dialog">
+			<form id="gametime-edit-form" method="dialog">
+				<h2 id="gametime-edit-title"></h2>
+				<p id="gametime-edit-game" class="muted"></p>
+				<label class="field-group"><span id="gametime-edit-label"></span><input id="gametime-edit-value" class="text-input" type="number" required /></label>
+				<div class="gametime-dialog-actions">
+					<button id="gametime-edit-cancel" class="btn-outline" type="button" data-i18n="modalCancel">Отмена</button>
+					<button class="btn-success" type="submit" data-i18n="gameTimeApply">Применить</button>
+				</div>
+			</form>
+		</dialog>
 
 		<div class="toast-stack" id="toast-stack"></div>
 		<script src="app.js"></script>

@@ -348,8 +348,8 @@ namespace SamModernScheduler1111
         private bool _gameTimeLibraryDirty = true;
         private string _gameTimeSnapshotAccount;
         private bool _gameTimeLibraryAvailable;
-        private readonly Dictionary<uint, (GameTimeStatus Status, DateTime Started)> _gameTimeSentSessions =
-            new Dictionary<uint, (GameTimeStatus Status, DateTime Started)>();
+        private readonly Dictionary<uint, (GameTimeStatus Status, DateTime Started, int Revision)> _gameTimeSentSessions =
+            new Dictionary<uint, (GameTimeStatus Status, DateTime Started, int Revision)>();
         private object _gameTimeSentSummary;
         private int _gameTimeRecentRevision;
         private GameTimeClock _gameTimeCategoryClock;
@@ -420,6 +420,12 @@ namespace SamModernScheduler1111
             public ulong Account { get; set; }
             public DateTime StartedUtc { get; set; }
             public GameTimeClock Clock { get; set; }
+            public GameTimeControlChannel Channel { get; set; }
+            public bool Editing { get; set; }
+            public int Revision { get; set; }
+            public double? StoppedElapsedMs { get; set; }
+            public decimal? GoalBaseSeconds { get; set; }
+            public decimal GoalAnchorSeconds { get; set; }
             public GameTimeStatus Status { get; set; }
             public GameTimeEndReason EndReason { get; set; }
             public string Detail { get; set; }
@@ -675,6 +681,7 @@ private void LogBulkActivity(string category, string message)
         private void OnWindowClosed(object sender, EventArgs e)
         {
             _isClosing = true;
+            DisposeGameTimeTray();
             _steamAccountLifetime.Cancel();
             _steamAccountLifetime.Dispose();
             _gameProcessExitMonitor?.Stop();
@@ -1667,12 +1674,29 @@ private void LogBulkActivity(string category, string message)
                         {
                             if (GetString(msg, "account") != AsfAccountKey) break;
                             uint stopAppId = GetUInt(msg, "appId");
-                            if (stopAppId == 0) RequestGameTimeWorkerExit();
-                            else RequestGameTimeWorkerExit(stopAppId);
+                            if (stopAppId != 0) RequestGameTimeWorkerExit(stopAppId);
                         }
                         break;
                     case "gameTimeStopAll":
-                        if (_isHubWindow && GetString(msg, "account") == AsfAccountKey) RequestGameTimeWorkerExit();
+                        if (_isHubWindow) ConfirmStopAllGameTime(GetString(msg, "account"));
+                        break;
+                    case "gameTimeStopSelected":
+                        if (IsCurrentGameTimeAccount(GetString(msg, "account")))
+                        {
+                            foreach (uint id in ReadSelectedGameTimeIds(msg).Distinct())
+                                RequestGameTimeWorkerExit(id, publish: false);
+                            SendGameTimeState();
+                        }
+                        break;
+                    case "gameTimeEdit":
+                        await EditRunningGameTimeAsync(msg);
+                        break;
+                    case "gameTimePresetSave":
+                    case "gameTimePresetDelete":
+                        ChangeGameTimePreset(msg, cmd == "gameTimePresetDelete");
+                        break;
+                    case "gameTimeTray":
+                        if (_isHubWindow) HideGameTimeTrayWindow();
                         break;
                     case "cancelSteamWait":
                         if (_canCancelSteamSwitch)
@@ -3838,6 +3862,8 @@ private void LogBulkActivity(string category, string message)
             _asfPageRevision++;
             _activityView = null;
             _gameTimeError = null;
+            _gameTimeFinishedElapsedMs = 0;
+            _gameTimePreferences = null;
             _previousSteamProcesses.Clear();
             _steamSwitchWait?.Cancel();
         }
@@ -4328,9 +4354,12 @@ private void LogBulkActivity(string category, string message)
         {
             appId = item.AppId,
             name = item.Name,
-            elapsedMs = item.Clock?.Elapsed.TotalMilliseconds ?? 0,
+            elapsedMs = item.StoppedElapsedMs ?? item.Clock?.Elapsed.TotalMilliseconds ?? 0,
             durationSeconds = item.DurationSeconds,
             targetHours = item.TargetHours,
+            goalBaseSeconds = item.GoalBaseSeconds,
+            goalAnchorSeconds = item.GoalAnchorSeconds,
+            editing = item.Editing,
             confirmedMinutesAtStart = item.ConfirmedMinutesAtStart,
             status = item.Status.ToString()
         };
@@ -4341,6 +4370,7 @@ private void LogBulkActivity(string category, string message)
             string account = _steamId.ToString(CultureInfo.InvariantCulture);
             bool accountChanged = _gameTimeSnapshotAccount != account;
             bool available = HasCurrentAccountData;
+            bool availabilityChanged = available != _gameTimeLibraryAvailable;
             if (accountChanged || _gameTimeLibraryDirty || available != _gameTimeLibraryAvailable)
             {
                 var games = (available ? _library : Enumerable.Empty<LibraryGameEntry>())
@@ -4356,23 +4386,24 @@ private void LogBulkActivity(string category, string message)
                 _gameTimeLibraryDirty = false;
                 _gameTimeLibraryAvailable = available;
                 _gameTimeSnapshotAccount = account;
+                if (accountChanged || availabilityChanged) SendGameTimePreferences();
             }
 
             var sessions = _gameTimeSessions.Values.Where(item => item.Account == _steamId).ToArray();
             var sessionIds = new HashSet<uint>(sessions.Select(item => item.AppId));
             var removed = _gameTimeSentSessions.Keys.Where(id => !sessionIds.Contains(id)).ToArray();
             var changed = sessions.Where(item => !_gameTimeSentSessions.TryGetValue(item.AppId, out var previous) ||
-                previous.Status != item.Status || previous.Started != item.StartedUtc).ToArray();
+                previous.Status != item.Status || previous.Started != item.StartedUtc || previous.Revision != item.Revision).ToArray();
             if (accountChanged || sync || removed.Length + changed.Length > 1)
             {
                 PostJson(new { type = "gameTimeSessions", account, sessions = sessions.Select(GameTimeSessionSnapshot).ToArray() });
                 _gameTimeSentSessions.Clear();
-                foreach (var item in sessions) _gameTimeSentSessions[item.AppId] = (item.Status, item.StartedUtc);
+                foreach (var item in sessions) _gameTimeSentSessions[item.AppId] = (item.Status, item.StartedUtc, item.Revision);
             }
             else if (changed.Length == 1)
             {
                 var item = changed[0];
-                _gameTimeSentSessions[item.AppId] = (item.Status, item.StartedUtc);
+                _gameTimeSentSessions[item.AppId] = (item.Status, item.StartedUtc, item.Revision);
                 PostJson(new { type = "gameTimeSessionUpdate", account, appId = item.AppId, session = GameTimeSessionSnapshot(item) });
             }
             else if (removed.Length == 1)
@@ -4389,6 +4420,7 @@ private void LogBulkActivity(string category, string message)
                 completedCount = _gameTimeCompleted.TryGetValue(_steamId, out int completed) ? completed : 0,
                 stoppingAll = _gameTimeSessionCts?.IsCancellationRequested == true,
                 categoryRunning = sessions.Length > 0 && _gameTimeCategoryClock != null,
+                finishedElapsedMs = _gameTimeFinishedElapsedMs,
                 busy = _gameTimeStarting || _gameTimeSessionCts?.IsCancellationRequested == true ||
                     (_gameTimeSessions.Count == 0 && (_gameTimeSessionCts != null ||
                         (_asfOperation != null && !_asfOperation.IsCompleted))),
@@ -4472,6 +4504,7 @@ private void LogBulkActivity(string category, string message)
 
             var launchResults = new List<Task<GameTimeGameResult>>();
             var accepted = new List<GameTimeSessionModel>();
+            var settingsToRemember = new List<GameTimeGameRequest>();
             bool existing = _gameTimeSessionCts != null;
             bool validAccount = _steamConnected && _steamId != 0 && HasCurrentAccountData && batch.Account == AsfAccountKey;
             bool busy = _asfPageBusy || _plannerAdmission || (existing && (_gameTimeSessions.Count == 0 || _gameTimeSessionCts.IsCancellationRequested)) ||
@@ -4496,6 +4529,7 @@ private void LogBulkActivity(string category, string message)
                 {
                     session.ConfirmedMinutesAtStart = GetConfirmedSteamPlaytimeMinutes(game.AppId);
                     session.TargetHours = target;
+                    session.GoalBaseSeconds = target.HasValue ? session.ConfirmedMinutesAtStart * 60m : null;
                     session.DurationSeconds = duration;
                     decimal? remaining = target * 3600m - session.ConfirmedMinutesAtStart * 60m;
                     if (target.HasValue && !remaining.HasValue)
@@ -4506,6 +4540,7 @@ private void LogBulkActivity(string category, string message)
                     {
                         if (remaining.HasValue) session.DurationSeconds = (int)Math.Ceiling(remaining.Value);
                         accepted.Add(session);
+                        settingsToRemember.Add(game);
                         continue;
                     }
                 }
@@ -4517,10 +4552,12 @@ private void LogBulkActivity(string category, string message)
 
             if (accepted.Count != 0)
             {
+                SaveLastGameTimeSettings(settingsToRemember);
                 if (!existing)
                 {
                     _gameTimeError = null;
                     _gameTimeCategoryEnd = GameTimeEndReason.None;
+                    _gameTimeFinishedElapsedMs = 0;
                     _gameTimeReleaseFailed = false;
                     _gameTimePreparation = new GameTimePreparation(TimeSpan.FromSeconds(45));
                     _gameTimeReleased = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -4714,6 +4751,10 @@ private void LogBulkActivity(string category, string message)
                 _gameTimeRecentRevision++;
                 _gameTimeRecent.Insert(0, (session.Account, result));
                 if (_gameTimeRecent.Count > 30) _gameTimeRecent.RemoveAt(30);
+                if (session.Account == _steamId && session.Clock != null)
+                    _gameTimeFinishedElapsedMs += session.StoppedElapsedMs ?? session.Clock.Elapsed.TotalMilliseconds;
+                if (session.Status == GameTimeStatus.Completed && session.Account == _steamId)
+                    NotifyCompletedGameTime();
                 if (session.Status == GameTimeStatus.Completed)
                     _gameTimeCompleted[session.Account] = (_gameTimeCompleted.TryGetValue(session.Account, out int count) ? count : 0) + 1;
                 RemoveGameTimeSession(session);
@@ -4752,8 +4793,10 @@ private void LogBulkActivity(string category, string message)
                 throw new InvalidOperationException("Не найден SAM.GameTime.Worker.exe рядом с SAM.exe.");
             string readyId = Guid.NewGuid().ToString("N");
             string eventName = "Local\\SamGameTimeReady_" + readyId;
+            using (var channel = GameTimeControlChannel.Create(readyId))
             using (var ready = new EventWaitHandle(false, EventResetMode.ManualReset, eventName))
             {
+                channel.Publish(session.DurationSeconds ?? 0, session.TargetHours.HasValue);
                 string args;
                 using (var parent = Process.GetCurrentProcess())
                     args = appId.ToString(CultureInfo.InvariantCulture) + " " +
@@ -4805,16 +4848,19 @@ private void LogBulkActivity(string category, string message)
                         _gameTimeCategoryStartedUtc = session.StartedUtc;
                         _gameTimeCategoryClock = new GameTimeClock();
                     }
+                    session.Channel = channel;
                     session.Status = GameTimeStatus.Running;
                     session.LaunchResult.TrySetResult(GameTimeResult(session));
                     readyForNext();
                     CompleteGameTimeSessionState();
                     await ObserveGameTimeWorkerExitAsync(child, token);
+                    session.StoppedElapsedMs = session.Clock.Elapsed.TotalMilliseconds;
                     token.ThrowIfCancellationRequested();
                     FinishGameTimeWorker(session, child.ExitCode, true);
                 }
                 finally
                 {
+                    session.Channel = null;
                     cancellation.Dispose();
                     if (!child.HasExited)
                     {
@@ -4865,10 +4911,10 @@ private void LogBulkActivity(string category, string message)
 
         private void FinishGameTimeWorker(GameTimeSessionModel session, int exitCode, bool wasReady)
         {
-            if (exitCode == 10 && wasReady && session.DurationSeconds.HasValue)
+            if ((exitCode == 10 || exitCode == 15) && wasReady)
             {
                 session.Status = GameTimeStatus.Completed;
-                session.EndReason = session.TargetHours.HasValue ? GameTimeEndReason.EstimatedTargetReached : GameTimeEndReason.DurationReached;
+                session.EndReason = exitCode == 15 ? GameTimeEndReason.EstimatedTargetReached : GameTimeEndReason.DurationReached;
                 return;
             }
             switch (exitCode)
@@ -4902,18 +4948,20 @@ private void LogBulkActivity(string category, string message)
                 session.EndReason = reason;
                 session.Detail = detail;
                 session.Status = GameTimeStatus.Stopping;
+                session.StoppedElapsedMs = session.Clock?.Elapsed.TotalMilliseconds;
             }
             _gameTimeSessionCts.Cancel();
             SendGameTimeState();
         }
 
-        private void RequestGameTimeWorkerExit(uint appId)
+        private void RequestGameTimeWorkerExit(uint appId, bool publish = true)
         {
             if (!_gameTimeSessions.TryGetValue(appId, out var session) || session.Lifetime.IsCancellationRequested) return;
             session.EndReason = GameTimeEndReason.UserStopped;
             session.Status = GameTimeStatus.Stopping;
+            session.StoppedElapsedMs = session.Clock?.Elapsed.TotalMilliseconds;
             session.Lifetime.Cancel();
-            SendGameTimeState();
+            if (publish) SendGameTimeState();
         }
 
         private void CompleteGameTimeSessionState()

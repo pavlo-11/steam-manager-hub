@@ -43,6 +43,7 @@ namespace Sam.GameTime.Worker
             Client client = null;
             EventWaitHandle processExit = null;
             EventWaitHandle timeMarker = null;
+            GameTimeControlChannel control = null;
             SteamProcessIdentity identity = null;
             var journal = new SteamProcessJournal(Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SamModernScheduler"));
@@ -57,6 +58,9 @@ namespace Sam.GameTime.Worker
                     throw new InvalidOperationException("Некорректные параметры процесса игрового времени.");
                 if (!IsParentProcessAlive(parentPid, parentTicks)) return 14;
                 using (EventWaitHandle.OpenExisting("Local\\SamGameTimeReady_" + readyId)) { }
+                control = GameTimeControlChannel.Open(readyId);
+                bool targetLimit = false;
+                if (!control.Consume(ref durationSeconds, ref targetLimit)) return 5;
                 WriteGameTimeWorkerLog(appId, "worker-start account-bound=true");
                 if (!IsSteamClientRunning())
                 {
@@ -104,6 +108,7 @@ namespace Sam.GameTime.Worker
                 while (true)
                 {
                     if (processExit.WaitOne(0)) { reason = "coordinator-stop"; break; }
+                    control.Consume(ref durationSeconds, ref targetLimit);
                     var elapsed = clock.Elapsed;
                     var now = DateTime.UtcNow;
                     // A wall-clock jump also requests revalidation without changing the duration.
@@ -130,11 +135,12 @@ namespace Sam.GameTime.Worker
                     if (durationSeconds > 0 && elapsed.TotalSeconds >= durationSeconds) break;
                     processExit.WaitOne(500);
                 }
-                if (reason == "user-stop") reason = "duration-reached";
+                if (reason == "user-stop") reason = targetLimit ? "estimated-target-reached" : "duration-reached";
                 WriteGameTimeWorkerLog(appId, "context-stop reason=" + reason);
                 switch (reason)
                 {
                     case "duration-reached": exitCode = 10; break;
+                    case "estimated-target-reached": exitCode = 15; break;
                     case "coordinator-stop": exitCode = 11; break;
                     case "steam-session-lost": exitCode = 12; break;
                     case "account-changed": exitCode = 13; break;
@@ -150,6 +156,7 @@ namespace Sam.GameTime.Worker
             {
                 try { processExit?.Dispose(); } catch { }
                 try { timeMarker?.Dispose(); } catch { }
+                control?.Dispose();
                 if (client != null)
                 {
                     try { client.Dispose(); WriteGameTimeWorkerLog(appId, "sam-api-release-confirmed=true reason=" + reason); }
