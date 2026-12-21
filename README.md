@@ -7,7 +7,7 @@
 
   A Windows app that brings everyday Steam account tools into one clear interface.
 
-  [**Download SMH for Windows**](https://github.com/pavlo-11/sam-v1.0-beta/releases/latest/download/SMH-win-x86.zip) · [See screenshots](#screenshots) · [Read the security notes](#security-and-privacy)
+  [**Download SMH for Windows**](https://github.com/pavlo-11/steam-manager-hub/releases/download/v1.0.0-beta.9/SMH-win-x86.zip) · [See screenshots](#screenshots) · [Read the security notes](#security-and-privacy)
 </div>
 
 > [!IMPORTANT]
@@ -58,7 +58,7 @@ These are captures of the English SMH interface. The personal profile sidebar an
 
 ## Download and first run
 
-1. Download **[SMH-win-x86.zip](https://github.com/pavlo-11/sam-v1.0-beta/releases/latest/download/SMH-win-x86.zip)** from [Releases](https://github.com/pavlo-11/sam-v1.0-beta/releases).
+1. Download **[SMH-win-x86.zip](https://github.com/pavlo-11/steam-manager-hub/releases/download/v1.0.0-beta.9/SMH-win-x86.zip)** from [Releases](https://github.com/pavlo-11/steam-manager-hub/releases).
 2. Extract the **whole** archive to a writable folder. Keep `WebUI/`, `ASF/`, and the DLLs beside `SMH.exe`.
 3. Run `SMH.exe`. Install the [.NET Framework 4.8 Runtime](https://dotnet.microsoft.com/download/dotnet-framework/net48) and [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) if Windows asks for them.
 4. Start the Steam client to use the library and achievement features. Choose **Card Farming** to follow the guided ASF setup for your own Steam account.

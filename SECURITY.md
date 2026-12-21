@@ -1,6 +1,6 @@
 # Security policy
 
-SMH interacts with Steam accounts and a local ArchiSteamFarm (ASF) process. Please report suspected credential exposure, unsafe IPC handling, or account-security issues privately before posting a public issue. Use the repository's [GitHub security advisory form](https://github.com/pavlo-11/sam-v1.0-beta/security/advisories/new) when available, or contact the repository owner privately.
+SMH interacts with Steam accounts and a local ArchiSteamFarm (ASF) process. Please report suspected credential exposure, unsafe IPC handling, or account-security issues privately before posting a public issue. Use the repository's [GitHub security advisory form](https://github.com/pavlo-11/steam-manager-hub/security/advisories/new) when available, or contact the repository owner privately.
 
 Never include Steam passwords, Steam Guard codes, ASF IPC passwords, bot configuration, `.maFile` files, raw logs, or unredacted account identifiers in a report.
 
