@@ -38,7 +38,7 @@
   </ItemGroup>
   <ItemGroup>
     <Content Include="WebUI\**\*" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="LICENSE;NOTICE;README.md;SECURITY.md;THIRD_PARTY_NOTICES.md;licenses\**\*;docs\assets\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="LICENSE;NOTICE;README.md;SECURITY.md;THIRD_PARTY_NOTICES.md;licenses\**\*;docs\**\*" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="ASF\**\*" Exclude="ASF\config\**\*;ASF\logs\**\*;ASF\cache\**\*;ASF\log.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="vendor\WebView2Loader.dll" Link="WebView2Loader.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
